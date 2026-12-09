@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  Mic2,
-  Repeat2,
-  MessageCircle,
-  Network,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-} from 'lucide-react';
+import { Mic2, Repeat2, MessageCircle, Network } from 'lucide-react';
 import type { InfluencerBuzzer } from '@/types/project';
 
 interface InfluencerRankingTableProps {
@@ -48,17 +40,6 @@ const InfluencerRankingTable: React.FC<InfluencerRankingTableProps> = ({
     }
   };
 
-  const getTrendIcon = (trend?: string) => {
-    switch (trend) {
-      case 'up':
-        return <TrendingUp size={16} className="text-emerald-500" />;
-      case 'down':
-        return <TrendingDown size={16} className="text-red-500" />;
-      default:
-        return <Minus size={16} className="text-slate-400" />;
-    }
-  };
-
   return (
     <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] overflow-hidden">
       <div className="p-8 border-b border-slate-100 flex justify-between items-center">
@@ -79,17 +60,16 @@ const InfluencerRankingTable: React.FC<InfluencerRankingTableProps> = ({
               <th className="p-4 pl-8">Account</th>
               <th className="p-4">Influence Score</th>
               <th className="p-4">Role Classification</th>
-              <th className="p-4">Est. Followers</th>
+              <th className="p-4">Tweets</th>
               <th className="p-4">Avg. Engagement</th>
-              <th className="p-4">Dominant Topic</th>
-              <th className="p-4 pr-8 text-center">Trend</th>
+              <th className="p-4 pr-8">Dominant Topic</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
             {data.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={6}
                   className="p-8 text-center text-sm font-medium text-slate-500"
                 >
                   No influencer data available.
@@ -100,12 +80,6 @@ const InfluencerRankingTable: React.FC<InfluencerRankingTableProps> = ({
                 const username = inf.username.startsWith('@')
                   ? inf.username
                   : `@${inf.username}`;
-                const followers = inf.followers ?? 0;
-                const engagementRate = inf.engagementRate ?? 0;
-                const dominantTopic = inf.dominantTopic ?? 'General';
-                const avatarUrl = `https://i.pravatar.cc/150?u=${encodeURIComponent(
-                  inf.username,
-                )}`;
 
                 return (
                   <tr
@@ -117,11 +91,9 @@ const InfluencerRankingTable: React.FC<InfluencerRankingTableProps> = ({
                         <div className="text-sm font-bold text-slate-400 w-4">
                           {inf.rank || index + 1}
                         </div>
-                        <img
-                          src={avatarUrl}
-                          alt={username}
-                          className="w-9 h-9 rounded-full ring-2 ring-white shadow-sm"
-                        />
+                        <div className="flex w-9 h-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-600">
+                          {username.charAt(1).toUpperCase()}
+                        </div>
                         <span className="font-bold text-slate-900 text-sm group-hover:text-blue-600 transition-colors">
                           {username}
                         </span>
@@ -138,22 +110,17 @@ const InfluencerRankingTable: React.FC<InfluencerRankingTableProps> = ({
                     </td>
                     <td className="p-4">{getRoleBadge(inf.role)}</td>
                     <td className="p-4 font-semibold text-slate-600 text-sm">
-                      {followers >= 1000000
-                        ? (followers / 1000000).toFixed(1) + 'M'
-                        : followers >= 1000
-                          ? (followers / 1000).toFixed(1) + 'K'
-                          : followers}
+                      {inf.tweetCount ?? 0}
                     </td>
                     <td className="p-4 font-semibold text-slate-600 text-sm">
-                      {engagementRate}%
+                      {(inf.avgEngagement ?? 0).toFixed(1)}
                     </td>
-                    <td className="p-4">
+                    <td className="p-4 pr-8">
                       <span className="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-md text-xs font-semibold">
-                        {dominantTopic}
+                        {inf.dominantTopic === undefined
+                          ? '-'
+                          : `Topic ${inf.dominantTopic}`}
                       </span>
-                    </td>
-                    <td className="p-4 pr-8 text-center flex justify-center">
-                      {getTrendIcon()}
                     </td>
                   </tr>
                 );

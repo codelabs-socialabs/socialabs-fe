@@ -1,12 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink, MessageCircle } from 'lucide-react';
-import type { SNACommunityResult } from '@/types/project';
+import type { SNACommunityResult, Topic } from '@/types/project';
 
 interface SNAConversationProps {
   data?: SNACommunityResult | null;
+  topics?: Topic[] | null;
 }
 
-const SNAConversation: React.FC<SNAConversationProps> = ({ data }) => {
+const SNAConversation: React.FC<SNAConversationProps> = ({ data, topics }) => {
+  const topicName = (topic: string): string => {
+    const match = topics?.find((t) => String(t.topicId) === topic);
+    if (match) return `Topic ${topic}: ${match.context}`;
+    return topic === '0' ? 'Unassigned topic' : `Topic ${topic}`;
+  };
+
   const clusterMap = useMemo(() => {
     if (!data || !data.edges) return {};
 
@@ -60,6 +67,10 @@ const SNAConversation: React.FC<SNAConversationProps> = ({ data }) => {
   };
 
   const topicsList = Array.from(currentCluster.topics);
+  const withText = currentCluster.interactions.filter((item) => item.fullText);
+  const shownInteractions = (
+    withText.length > 0 ? withText : currentCluster.interactions
+  ).slice(0, 8);
 
   return (
     <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] p-6 lg:p-8">
@@ -102,28 +113,35 @@ const SNAConversation: React.FC<SNAConversationProps> = ({ data }) => {
             <h4 className="text-sm font-bold tracking-widest text-slate-400 uppercase mb-1">
               Algorithmic Topics
             </h4>
-            <span className="text-lg font-black text-slate-800 tracking-tight">
-              {topicsList.length > 0
-                ? topicsList.slice(0, 3).join(', ')
-                : `Community ${currentCommId} Dialogue`}
-            </span>
+            {topicsList.length > 0 ? (
+              <ul className="space-y-1">
+                {topicsList.map((topic) => (
+                  <li
+                    key={topic}
+                    className="text-sm font-semibold leading-snug text-slate-800"
+                  >
+                    {topicName(topic)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="text-lg font-black text-slate-800 tracking-tight">
+                Community {currentCommId} Dialogue
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
-            {topicsList.map((kw) => (
-              <span
-                key={kw}
-                className="px-3 py-1 bg-white border border-slate-200 shadow-sm text-xs font-bold text-slate-600 rounded-full"
-              >
-                #{kw}
-              </span>
-            ))}
+            <span className="px-3 py-1 bg-white border border-slate-200 shadow-sm text-xs font-bold text-slate-600 rounded-full">
+              {withText.length} of {currentCluster.interactions.length}{' '}
+              interactions have text
+            </span>
           </div>
         </div>
       )}
 
       {/* Interaction List */}
       <div className="space-y-4">
-        {currentCluster.interactions.slice(0, 8).map((item, index) => (
+        {shownInteractions.map((item, index) => (
           <article
             key={`${currentCommId}-${index}`}
             className="p-5 rounded-2xl border border-slate-100 bg-white shadow-sm"
@@ -134,7 +152,7 @@ const SNAConversation: React.FC<SNAConversationProps> = ({ data }) => {
               </span>
               {item.topic && (
                 <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px] font-semibold text-slate-600">
-                  #{item.topic}
+                  {topicName(item.topic).split(':')[0]}
                 </span>
               )}
             </div>

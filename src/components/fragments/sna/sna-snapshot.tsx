@@ -75,7 +75,7 @@ const SNASnapshot: React.FC<SNASnapshotProps> = ({ metrics }) => {
           <PieChart size={16} className="text-emerald-500" />
         </div>
         <div>
-          <span className="text-xl font-black text-emerald-600 tracking-tight block break-all leading-tight">
+          <span className="text-lg font-black text-emerald-600 tracking-tight block leading-tight">
             {metrics.largestCommunity}
           </span>
           <p className="text-[10px] font-medium text-slate-500 mt-1">
@@ -92,7 +92,10 @@ const SNASnapshot: React.FC<SNASnapshotProps> = ({ metrics }) => {
           <Star size={16} className="text-amber-500" />
         </div>
         <div>
-          <span className="text-xl font-black text-amber-600 tracking-tight truncate block">
+          <span
+            title={metrics.centralNode}
+            className="text-lg font-black text-amber-600 tracking-tight block break-all leading-tight"
+          >
             {metrics.centralNode}
           </span>
           <p className="text-[10px] font-medium text-slate-500 mt-1">

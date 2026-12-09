@@ -194,6 +194,8 @@ export interface SentimentDocument {
   id: string;
   projectId: string;
   rawText: string;
+  username?: string;
+  tweetUrl?: string;
   preprocessedText: string;
   topic: number | null;
   sentimentCnn: string;
@@ -237,6 +239,8 @@ export interface EmotionDocument {
   id: string;
   projectId: string;
   rawText: string;
+  username?: string;
+  tweetUrl?: string;
   preprocessedText: string;
   topic: number | null;
   emotionCnn: string;
@@ -295,9 +299,9 @@ export interface InfluencerBuzzer {
   finalMeasure: number;
   rank: number;
   tweetUrl?: string;
-  followers?: number;
-  engagementRate?: number;
-  dominantTopic?: string;
+  tweetCount?: number;
+  avgEngagement?: number;
+  dominantTopic?: number;
 }
 
 export interface InfluencerResult {

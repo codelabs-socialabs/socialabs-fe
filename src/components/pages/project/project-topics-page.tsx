@@ -19,6 +19,7 @@ import { useProjectProgress } from '@/hooks/use-project-progress';
 import { useProjectStore } from '@/stores/project-store';
 import { useProjectTopics } from '@/hooks/use-project-topics';
 import { useTopicDocuments } from '@/hooks/use-topic-documents';
+import type { Topic } from '@/types/project';
 
 interface ProjectRouteParams {
   workspaceId: string;
@@ -76,6 +77,36 @@ const ProjectTopicsPage = () => {
       setSelectedTopicId(topics[0].topicId);
     }
   }, [topics, selectedTopicId]);
+
+  const [topicCounts, setTopicCounts] = useState<Record<number, number>>({});
+
+  useEffect(() => {
+    if (!workspaceId || !projectId) return;
+    projectApi
+      .getTopicDocuments(workspaceId, projectId)
+      .then((response) => {
+        const counts: Record<number, number> = {};
+        for (const document of response.data) {
+          counts[document.topic] = (counts[document.topic] ?? 0) + 1;
+        }
+        setTopicCounts(counts);
+      })
+      .catch(() => setTopicCounts({}));
+  }, [workspaceId, projectId, topics]);
+
+  const totalDocuments = Object.values(topicCounts).reduce(
+    (sum, count) => sum + count,
+    0,
+  );
+
+  const dominantTopic = topics?.reduce<Topic | null>(
+    (best, topic) =>
+      (topicCounts[topic.topicId] ?? 0) >
+      (best ? (topicCounts[best.topicId] ?? 0) : -1)
+        ? topic
+        : best,
+    null,
+  );
 
   const handleTriggerModeling = async () => {
     if (!workspaceId || !projectId) return;
@@ -287,7 +318,7 @@ const ProjectTopicsPage = () => {
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <p className="text-xs font-medium text-slate-500">Dominant topic</p>
             <p className="mt-2 line-clamp-2 text-base font-semibold leading-snug text-slate-900">
-              {topics[0]?.context ?? 'No topic'}
+              {dominantTopic?.context ?? 'No topic'}
             </p>
             <p className="mt-2 text-xs text-slate-400">
               Highest discussion volume
@@ -299,7 +330,7 @@ const ProjectTopicsPage = () => {
               Total documents
             </p>
             <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
-              {formatNumber(documents.length)}
+              {formatNumber(totalDocuments)}
             </p>
             <p className="mt-2 text-xs text-slate-400">Across all topics</p>
           </div>

@@ -11,15 +11,21 @@ const SNACentralNode: React.FC<SNACentralNodeProps> = ({ data }) => {
     if (!data || !data.nodes || data.nodes.length === 0) return [];
 
     const degrees: Record<string, number> = {};
+    const crossLinks: Record<string, number> = {};
     for (const edge of data.edges ?? []) {
       degrees[edge.source] = (degrees[edge.source] ?? 0) + 1;
       degrees[edge.target] = (degrees[edge.target] ?? 0) + 1;
+      if (edge.sourceCommunity !== edge.targetCommunity) {
+        crossLinks[edge.source] = (crossLinks[edge.source] ?? 0) + 1;
+        crossLinks[edge.target] = (crossLinks[edge.target] ?? 0) + 1;
+      }
     }
 
     return [...data.nodes]
       .map((node) => ({
         ...node,
         degree: degrees[node.id] ?? 0,
+        crossLinks: crossLinks[node.id] ?? 0,
       }))
       .sort((a, b) => b.degree - a.degree)
       .slice(0, 10);
@@ -90,7 +96,9 @@ const SNACentralNode: React.FC<SNACentralNodeProps> = ({ data }) => {
                   <td className="p-4">
                     <span className="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-md text-xs font-bold flex items-center gap-1.5 w-max">
                       <Activity size={12} className="text-blue-500" />
-                      {node.degree > 5 ? 'Hub Account' : 'Participant'}
+                      {node.crossLinks > 0
+                        ? `Bridge · ${node.crossLinks} cross-community`
+                        : 'Within community'}
                     </span>
                   </td>
                   <td className="p-4 pr-8">

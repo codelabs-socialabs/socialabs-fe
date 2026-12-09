@@ -1,4 +1,14 @@
-import { Activity, Database, LoaderCircle, Play, Sparkles } from 'lucide-react';
+import {
+  Activity,
+  Database,
+  ExternalLink,
+  Heart,
+  LoaderCircle,
+  MessageSquare,
+  Play,
+  Share2,
+  Sparkles,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -346,17 +356,60 @@ const ProjectEmotionPage = () => {
               {activeDocs.slice(0, 10).map((doc) => (
                 <article
                   key={doc.id}
-                  className="rounded-xl border border-slate-200 p-5"
+                  className="rounded-xl border border-slate-200 bg-white p-5"
                 >
-                  <p className="text-sm leading-relaxed text-slate-800">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-600">
+                        {(doc.username || 'U').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">
+                          {doc.username || 'Unknown'}
+                        </p>
+                        <p className="truncate text-xs text-slate-500">
+                          @{doc.username || 'unknown'}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-medium text-slate-400">
+                      {(
+                        (doc.emotionCnnProbability[doc.emotionCnn] ?? 0) * 100
+                      ).toFixed(0)}
+                      % confidence · Topic {doc.topic ?? '-'}
+                    </span>
+                  </div>
+
+                  <p className="mt-4 whitespace-pre-wrap text-[15px] leading-relaxed text-slate-800">
                     {doc.rawText}
                   </p>
-                  <p className="mt-3 text-xs text-slate-400">
-                    {(
-                      (doc.emotionCnnProbability[doc.emotionCnn] ?? 0) * 100
-                    ).toFixed(0)}
-                    % confidence · Topic {doc.topic ?? '-'}
-                  </p>
+
+                  {doc.tweetUrl && (
+                    <a
+                      href={doc.tweetUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline"
+                    >
+                      <ExternalLink size={12} />
+                      View original
+                    </a>
+                  )}
+
+                  <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-slate-100 pt-4">
+                    <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-500">
+                      <Heart size={15} />
+                      Like
+                    </span>
+                    <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-500">
+                      <MessageSquare size={15} />
+                      Reply
+                    </span>
+                    <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-500">
+                      <Share2 size={15} />
+                      Copy link
+                    </span>
+                  </div>
                 </article>
               ))}
               {activeDocs.length > 10 && (

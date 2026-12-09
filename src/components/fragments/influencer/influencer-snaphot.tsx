@@ -7,7 +7,7 @@ interface SnapshotMetrics {
   topInfluencer: string;
   highestEngagement: string;
   mostActive: string;
-  estimatedReach: string;
+  totalEngagement: number;
 }
 
 interface InfluencerSnapshotProps {
@@ -90,13 +90,13 @@ const InfluencerSnapshot: React.FC<InfluencerSnapshotProps> = ({ metrics }) => {
       <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-[0_4px_20px_rgb(0,0,0,0.03)] flex flex-col justify-between">
         <div className="flex items-center justify-between mb-4">
           <span className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">
-            Est. Reach
+            Total Engagement
           </span>
           <Radio size={16} className="text-purple-500" />
         </div>
         <div>
           <span className="text-2xl font-black text-purple-600 tracking-tight">
-            {metrics.estimatedReach}
+            {metrics.totalEngagement.toLocaleString()}
           </span>
         </div>
       </div>

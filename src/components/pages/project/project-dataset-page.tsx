@@ -116,6 +116,31 @@ const mapTweetToPost = (tweet: Tweet): DatasetPost => {
   };
 };
 
+const EXPORT_COLUMN_FIELDS: Record<DatasetColumn, (keyof DatasetPost)[]> = {
+  post: ['externalId', 'content', 'sourceUrl'],
+  author: ['authorName', 'authorHandle'],
+  published: ['publishedAt', 'publishedTime'],
+  engagement: ['likes', 'replies', 'reposts', 'quotes'],
+  sentiment: ['sentiment', 'sentimentConfidence'],
+  topic: ['topic'],
+  status: ['status'],
+};
+
+const buildExportRow = (
+  post: DatasetPost,
+  visibleColumns: Record<DatasetColumn, boolean> | null,
+): Partial<DatasetPost> => {
+  if (!visibleColumns) {
+    return post;
+  }
+
+  const fields = (Object.keys(EXPORT_COLUMN_FIELDS) as DatasetColumn[])
+    .filter((column) => visibleColumns[column])
+    .flatMap((column) => EXPORT_COLUMN_FIELDS[column]);
+
+  return Object.fromEntries(fields.map((field) => [field, post[field]]));
+};
+
 interface SummaryItemProps {
   label: string;
   value: string;
@@ -277,11 +302,12 @@ interface ProjectRouteParams {
 
 const ProjectDatasetPage = () => {
   const { workspaceId, projectId } = useParams<ProjectRouteParams>();
-  const {
-    data: tweetData,
-    isLoading,
-    refetch,
-  } = useProjectTweets(workspaceId ?? '', projectId ?? '');
+  const { data: tweetData, isLoading } = useProjectTweets(
+    workspaceId ?? '',
+    projectId ?? '',
+    1,
+    10000,
+  );
 
   const recrawlProject = useProjectStore((state) => state.recrawlProject);
   const [isRecrawling, setIsRecrawling] = useState(false);
@@ -354,6 +380,8 @@ const ProjectDatasetPage = () => {
 
   const [includeAllColumns, setIncludeAllColumns] = useState(true);
 
+  const [isExporting, setIsExporting] = useState(false);
+
   const [visibleColumns, setVisibleColumns] = useState<
     Record<DatasetColumn, boolean>
   >({
@@ -402,6 +430,11 @@ const ProjectDatasetPage = () => {
     topicFilter,
     statusFilter,
   ]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredDataset.length / rowsPerPage),
+  );
 
   const paginatedDataset = useMemo(() => {
     const startIndex = (currentPage - 1) * rowsPerPage;
@@ -503,16 +536,57 @@ const ProjectDatasetPage = () => {
     }));
   };
 
-  const handleExport = (): void => {
-    console.log('Export dataset', {
-      format: exportFormat,
-      scope: exportScope,
-      includeAllColumns,
-      selectedPosts,
-      filteredDataset,
-    });
+  const handleExport = async (): Promise<void> => {
+    setIsExporting(true);
 
-    setIsExportModalOpen(false);
+    try {
+      let posts: DatasetPost[];
+
+      if (exportScope === 'filtered') {
+        posts = filteredDataset;
+      } else if (exportScope === 'selected') {
+        posts = selectedPosts;
+      } else {
+        posts =
+          exportScope === 'included'
+            ? effectiveDataset.filter((post) => post.status === 'included')
+            : effectiveDataset;
+      }
+
+      const rows = posts.map((post) =>
+        buildExportRow(post, includeAllColumns ? null : visibleColumns),
+      );
+      const fileName = `dataset-${projectId}.${exportFormat}`;
+
+      if (exportFormat === 'json') {
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(rows, null, 2)], {
+            type: 'application/json',
+          }),
+        );
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        link.click();
+        URL.revokeObjectURL(url);
+      } else {
+        const XLSX = await import('xlsx');
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(
+          workbook,
+          XLSX.utils.json_to_sheet(rows),
+          'Dataset',
+        );
+        XLSX.writeFile(workbook, fileName, { bookType: exportFormat });
+      }
+
+      toast.success(`Exported ${formatNumber(rows.length)} posts.`);
+      setIsExportModalOpen(false);
+    } catch {
+      toast.error('Failed to export dataset.');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleCopyPostId = async (externalId: string): Promise<void> => {
@@ -589,8 +663,10 @@ const ProjectDatasetPage = () => {
                 <SummaryItem
                   label="Included"
                   value={formatNumber(
-                    effectiveDataset.filter((p) => p.status === 'included')
-                      .length,
+                    (tweetData?.total ?? 0) -
+                      Object.values(statusOverrides).filter(
+                        (status) => status !== 'included',
+                      ).length,
                   )}
                   description="Used in analysis"
                 />
@@ -598,8 +674,9 @@ const ProjectDatasetPage = () => {
                 <SummaryItem
                   label="Excluded"
                   value={formatNumber(
-                    effectiveDataset.filter((p) => p.status === 'excluded')
-                      .length,
+                    Object.values(statusOverrides).filter(
+                      (status) => status === 'excluded',
+                    ).length,
                   )}
                   description="Ignored from analysis"
                 />
@@ -614,7 +691,7 @@ const ProjectDatasetPage = () => {
               <div className="mt-5 flex flex-col gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
                 <span>
                   {tweetData
-                    ? `Page ${tweetData.page} of ${tweetData.totalPages}`
+                    ? `Page ${currentPage} of ${totalPages}`
                     : 'Loading...'}
                 </span>
 
@@ -1263,7 +1340,6 @@ const ProjectDatasetPage = () => {
                       const newLimit = Number(event.target.value);
                       setRowsPerPage(newLimit);
                       setCurrentPage(1);
-                      refetch(1, newLimit);
                     }}
                     className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-red-400"
                   >
@@ -1277,7 +1353,7 @@ const ProjectDatasetPage = () => {
 
                   <span>
                     {tweetData
-                      ? `Showing ${(tweetData.page - 1) * tweetData.limit + 1}–${Math.min(tweetData.page * tweetData.limit, tweetData.total)} of ${formatNumber(tweetData.total)}`
+                      ? `Showing ${filteredDataset.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}–${Math.min(currentPage * rowsPerPage, filteredDataset.length)} of ${formatNumber(filteredDataset.length)}`
                       : 'Loading...'}
                   </span>
                 </div>
@@ -1286,11 +1362,7 @@ const ProjectDatasetPage = () => {
                   <button
                     type="button"
                     disabled={currentPage === 1 || isLoading}
-                    onClick={() => {
-                      const newPage = Math.max(1, currentPage - 1);
-                      setCurrentPage(newPage);
-                      refetch(newPage, rowsPerPage);
-                    }}
+                    onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
                     className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronLeft size={16} />
@@ -1298,25 +1370,16 @@ const ProjectDatasetPage = () => {
 
                   <span className="min-w-24 text-center text-xs font-medium text-slate-600">
                     {tweetData
-                      ? `Page ${tweetData.page} of ${tweetData.totalPages}`
+                      ? `Page ${currentPage} of ${totalPages}`
                       : 'Loading...'}
                   </span>
 
                   <button
                     type="button"
-                    disabled={
-                      !tweetData ||
-                      currentPage >= tweetData.totalPages ||
-                      isLoading
+                    disabled={currentPage >= totalPages || isLoading}
+                    onClick={() =>
+                      setCurrentPage(Math.min(totalPages, currentPage + 1))
                     }
-                    onClick={() => {
-                      const newPage = Math.min(
-                        tweetData?.totalPages ?? 1,
-                        currentPage + 1,
-                      );
-                      setCurrentPage(newPage);
-                      refetch(newPage, rowsPerPage);
-                    }}
                     className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronRight size={16} />
@@ -1736,9 +1799,14 @@ const ProjectDatasetPage = () => {
               <button
                 type="button"
                 onClick={handleExport}
-                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700"
+                disabled={isExporting}
+                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <Download size={15} />
+                {isExporting ? (
+                  <LoaderCircle size={15} className="animate-spin" />
+                ) : (
+                  <Download size={15} />
+                )}
                 Export Dataset
               </button>
             </div>

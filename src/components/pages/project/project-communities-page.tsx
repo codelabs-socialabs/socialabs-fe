@@ -10,6 +10,7 @@ import SNANetworkGraph from '@/components/fragments/sna/sna-nework-grap';
 import SNASnapshot from '@/components/fragments/sna/sna-snapshot';
 import { useProjectCommunities } from '@/hooks/use-project-communities';
 import { useProjectProgress } from '@/hooks/use-project-progress';
+import { useProjectTopics } from '@/hooks/use-project-topics';
 import { projectApi } from '@/lib/api/project-api';
 
 interface ProjectRouteParams {
@@ -26,6 +27,7 @@ const SNAPage = () => {
   );
 
   useProjectProgress(workspaceId ?? '', projectId ?? '');
+  const { topics } = useProjectTopics(workspaceId ?? '', projectId ?? '');
 
   const [isTriggering, setIsTriggering] = useState(false);
 
@@ -45,6 +47,28 @@ const SNAPage = () => {
     } finally {
       setIsTriggering(false);
     }
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success('Link copied to clipboard');
+    } catch {
+      toast.error('Clipboard is unavailable');
+    }
+  };
+
+  const handleExport = () => {
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(communityResult, null, 2)], {
+        type: 'application/json',
+      }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `graph-${projectId}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const snapshotMetrics = useMemo(() => {
@@ -134,6 +158,7 @@ const SNAPage = () => {
 
             <button
               type="button"
+              onClick={handleShare}
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
             >
               <Share2 size={16} />
@@ -142,7 +167,9 @@ const SNAPage = () => {
 
             <button
               type="button"
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
+              onClick={handleExport}
+              disabled={!communityResult || communityResult.nodes.length === 0}
+              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-50"
             >
               <Download size={16} />
               Export Graph Data
@@ -227,7 +254,7 @@ const SNAPage = () => {
 
             {/* Conversation samples */}
             <section>
-              <SNAConversation data={communityResult} />
+              <SNAConversation data={communityResult} topics={topics} />
             </section>
           </>
         )}

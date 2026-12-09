@@ -1,5 +1,5 @@
 import { Download, LoaderCircle, Play, Share2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { toast } from 'sonner';
 
@@ -9,7 +9,12 @@ import RoleClassification from '@/components/fragments/influencer/role-classific
 import { useProjectInfluencers } from '@/hooks/use-project-influencers';
 import { useProjectProgress } from '@/hooks/use-project-progress';
 import { projectApi } from '@/lib/api/project-api';
-import type { InfluencerBuzzer, InfluencerRole } from '@/types/project';
+import type {
+  InfluencerBuzzer,
+  InfluencerRole,
+  TopicDocument,
+  Tweet,
+} from '@/types/project';
 
 interface ProjectRouteParams {
   workspaceId: string;
@@ -46,6 +51,60 @@ const InfluencerPage = () => {
     }
   };
 
+  const [tweets, setTweets] = useState<Tweet[]>([]);
+  const [documents, setDocuments] = useState<TopicDocument[]>([]);
+
+  useEffect(() => {
+    if (!workspaceId || !projectId) return;
+    projectApi
+      .getProjectTweets(workspaceId, projectId, 1, 10000)
+      .then((response) => setTweets(response.data.tweets))
+      .catch(() => setTweets([]));
+    projectApi
+      .getTopicDocuments(workspaceId, projectId)
+      .then((response) => setDocuments(response.data))
+      .catch(() => setDocuments([]));
+  }, [workspaceId, projectId]);
+
+  const accountStats = useMemo(() => {
+    const stats = new Map<
+      string,
+      { username: string; tweets: number; engagement: number }
+    >();
+    for (const tweet of tweets) {
+      const key = tweet.userIdStr.toLowerCase();
+      const current = stats.get(key) ?? {
+        username: tweet.userIdStr,
+        tweets: 0,
+        engagement: 0,
+      };
+      current.tweets += 1;
+      current.engagement +=
+        tweet.favoriteCount +
+        tweet.replyCount +
+        tweet.retweetCount +
+        tweet.quoteCount;
+      stats.set(key, current);
+    }
+    return stats;
+  }, [tweets]);
+
+  const dominantTopics = useMemo(() => {
+    const counts = new Map<string, Map<number, number>>();
+    for (const document of documents) {
+      const key = document.username.toLowerCase();
+      const topics = counts.get(key) ?? new Map<number, number>();
+      topics.set(document.topic, (topics.get(document.topic) ?? 0) + 1);
+      counts.set(key, topics);
+    }
+    return new Map(
+      Array.from(counts, ([key, topics]) => [
+        key,
+        Array.from(topics).sort((a, b) => b[1] - a[1])[0][0],
+      ]),
+    );
+  }, [documents]);
+
   const mappedInfluencers = useMemo(() => {
     if (!influencers || influencers.length === 0) return [];
 
@@ -77,25 +136,75 @@ const InfluencerPage = () => {
         }
       }
 
+      const key = inf.username.replace(/^@/, '').toLowerCase();
+      const stats = accountStats.get(key);
+
       return {
         ...inf,
         influenceScore,
         role,
+        tweetCount: stats?.tweets ?? 0,
+        avgEngagement: stats ? stats.engagement / stats.tweets : 0,
+        dominantTopic: dominantTopics.get(key),
       };
     });
-  }, [influencers]);
+  }, [influencers, accountStats, dominantTopics]);
 
-  const topInfluencer = mappedInfluencers[0]?.username ?? 'N/A';
+  const accounts = Array.from(accountStats.values());
+  const topBy = (field: 'tweets' | 'engagement') =>
+    accounts.length === 0
+      ? 'N/A'
+      : accounts.reduce((best, account) =>
+          account[field] > best[field] ? account : best,
+        ).username;
 
   const snapshotMetrics = {
-    totalAccounts: mappedInfluencers.length,
+    totalAccounts: accountStats.size,
     activeInfluencers: mappedInfluencers.filter(
       (i) => i.role === 'Originator' || i.role === 'Amplifier',
     ).length,
-    topInfluencer,
-    highestEngagement: mappedInfluencers[0]?.username ?? 'N/A',
-    mostActive: mappedInfluencers[1]?.username ?? 'N/A',
-    estimatedReach: `${mappedInfluencers.length * 1000}`,
+    topInfluencer: mappedInfluencers[0]?.username ?? 'N/A',
+    highestEngagement: topBy('engagement'),
+    mostActive: topBy('tweets'),
+    totalEngagement: accounts.reduce(
+      (sum, account) => sum + account.engagement,
+      0,
+    ),
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success('Link copied to clipboard');
+    } catch {
+      toast.error('Clipboard is unavailable');
+    }
+  };
+
+  const handleExportCsv = async () => {
+    const XLSX = await import('xlsx');
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.json_to_sheet(
+        mappedInfluencers.map((inf) => ({
+          rank: inf.rank,
+          username: inf.username,
+          influenceScore: inf.influenceScore,
+          role: inf.role,
+          betweennessCentrality: inf.betweennessCentrality,
+          eigenvectorCentrality: inf.eigenvectorCentrality,
+          finalMeasure: inf.finalMeasure,
+          tweetCount: inf.tweetCount,
+          avgEngagement: inf.avgEngagement,
+          dominantTopic: inf.dominantTopic ?? '',
+        })),
+      ),
+      'Influencers',
+    );
+    XLSX.writeFile(workbook, `influencers-${projectId}.csv`, {
+      bookType: 'csv',
+    });
   };
 
   return (
@@ -132,6 +241,7 @@ const InfluencerPage = () => {
 
             <button
               type="button"
+              onClick={handleShare}
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
             >
               <Share2 size={16} />
@@ -140,7 +250,9 @@ const InfluencerPage = () => {
 
             <button
               type="button"
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800"
+              onClick={handleExportCsv}
+              disabled={mappedInfluencers.length === 0}
+              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:opacity-50"
             >
               <Download size={16} />
               Export CSV
