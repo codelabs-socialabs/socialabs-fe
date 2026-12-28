@@ -43,7 +43,7 @@ const projectPageTitles: Record<string, string> = {
   influence: 'Influencers',
   influencers: 'Influencers',
   communities: 'Communities',
-  chat: 'AI Chat',
+  chat: 'SociaChat',
   dataset: 'Dataset',
   settings: 'Project Settings',
 };

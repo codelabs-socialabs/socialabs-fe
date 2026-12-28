@@ -86,7 +86,7 @@ const ProjectSidebar = ({ workspace, project }: ProjectSidebarProps) => {
       label: 'Assistant',
       items: [
         {
-          label: 'Socia Chat',
+          label: 'SociaChat',
           path: `${projectBasePath}/chat`,
           icon: MessageSquare,
         },
