@@ -50,6 +50,12 @@ const ChatHeaderContext: React.FC<ChatHeaderContextProps> = ({ project }) => {
         <Calendar size={14} className="text-slate-500" />
         <span className="text-xs font-medium text-slate-700">{dateRange}</span>
       </div>
+      {tweetCount > 0 && tweetCount < 100 && (
+        <p className="w-full text-center text-xs text-amber-700">
+          Small dataset ({totalTweets} tweets). Answers may not represent the
+          wider conversation.
+        </p>
+      )}
     </div>
   );
 };
