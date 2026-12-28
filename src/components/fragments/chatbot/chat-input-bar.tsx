@@ -143,6 +143,7 @@ const ChatInputBar: React.FC<Props> = ({
     if (input.trim() && !isLoading) {
       onSendMessage(input, mode);
       setInput('');
+      setFile(null);
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
       }
@@ -221,9 +222,9 @@ const ChatInputBar: React.FC<Props> = ({
             />
             <button
               type="button"
-              disabled
-              title="File attachments are coming soon"
-              className="cursor-not-allowed rounded-full p-2 text-slate-300"
+              onClick={() => fileRef.current?.click()}
+              title="Attach file (CSV, TXT, PDF, DOCX)"
+              className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
             >
               <Paperclip size={18} />
             </button>
