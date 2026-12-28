@@ -54,6 +54,13 @@ type SpeechRec = {
   onerror: (e: { error: string }) => void;
 };
 
+const VOICE_ERRORS: Record<string, string> = {
+  'not-allowed': 'Microphone access was blocked.',
+  'no-speech': 'No speech was detected. Please try again.',
+  'audio-capture': 'No microphone was found.',
+  network: 'Voice input needs an internet connection.',
+};
+
 const w = window as unknown as Record<string, unknown>;
 
 // Chrome/Edge/Safari only; Firefox has none → mic button is hidden
@@ -95,10 +102,9 @@ const ChatInputBar: React.FC<Props> = ({
     rec.onend = () => setIsRecording(false);
     rec.onerror = (e) => {
       setIsRecording(false);
+      if (e.error === 'aborted') return;
       setVoiceError(
-        e.error === 'not-allowed'
-          ? 'Microphone access was blocked.'
-          : 'Voice input is not available in this browser. Try Chrome or Edge.',
+        VOICE_ERRORS[e.error] ?? 'Voice input failed. Please try again.',
       );
     };
     recRef.current = rec;
@@ -106,6 +112,9 @@ const ChatInputBar: React.FC<Props> = ({
     setIsRecording(true);
     rec.start();
   };
+
+  // Stop recording when leaving the page
+  useEffect(() => () => recRef.current?.stop(), []);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -212,9 +221,9 @@ const ChatInputBar: React.FC<Props> = ({
             />
             <button
               type="button"
-              onClick={() => fileRef.current?.click()}
-              title="Attach file (CSV, TXT, PDF, DOCX)"
-              className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+              disabled
+              title="File attachments are coming soon"
+              className="cursor-not-allowed rounded-full p-2 text-slate-300"
             >
               <Paperclip size={18} />
             </button>
