@@ -16,13 +16,15 @@ import {
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 
-import { getProjectsByWorkspaceId } from '@/data/mocks/projects';
-import { useWorkspaceStore } from '@/stores/workspace-store';
 import {
-  WorkspacePlan,
-  WorkspaceRole,
-  type WorkspaceUsage,
-} from '@/types/workspace';
+  formatCompactNumber,
+  getPercentage,
+  getWorkspaceUsage,
+} from '@/lib/usage/workspace-usage';
+import { useProjectStore } from '@/stores/project-store';
+import { useWorkspaceStore } from '@/stores/workspace-store';
+import type { Project } from '@/types/project';
+import { WorkspaceRole } from '@/types/workspace';
 
 type SettingsTab = 'general' | 'usage';
 
@@ -43,66 +45,16 @@ interface WorkspaceSettingsContentProps {
   workspace: WorkspaceItem;
 }
 
+const EMPTY_PROJECTS: Project[] = [];
+
 const WORKSPACE_NAME_MIN_LENGTH = 2;
 const WORKSPACE_NAME_MAX_LENGTH = 80;
 const WORKSPACE_DESCRIPTION_MAX_LENGTH = 300;
-
-const workspaceProjectLimits: Record<WorkspacePlan, number> = {
-  [WorkspacePlan.FREE]: 2,
-  [WorkspacePlan.PRO]: 5,
-  [WorkspacePlan.ENTERPRISE]: 25,
-};
-
-const workspaceUsageFallback: Record<WorkspacePlan, WorkspaceUsage> = {
-  [WorkspacePlan.FREE]: {
-    used: 0,
-    limit: 10_000,
-  },
-  [WorkspacePlan.PRO]: {
-    used: 0,
-    limit: 50_000,
-  },
-  [WorkspacePlan.ENTERPRISE]: {
-    used: 0,
-    limit: 250_000,
-  },
-};
 
 const workspaceManagerRoles: WorkspaceRole[] = [
   WorkspaceRole.OWNER,
   WorkspaceRole.ADMIN,
 ];
-
-const formatCompactNumber = (value: number): string => {
-  return new Intl.NumberFormat('en-US', {
-    notation: 'compact',
-    maximumFractionDigits: 1,
-  }).format(value);
-};
-
-const normalizeWorkspaceUsage = (
-  usage: WorkspaceUsage | undefined,
-  plan: WorkspacePlan,
-): WorkspaceUsage => {
-  const fallback = workspaceUsageFallback[plan];
-
-  if (!usage) {
-    return fallback;
-  }
-
-  const used = Number.isFinite(usage.used)
-    ? Math.max(usage.used, 0)
-    : fallback.used;
-
-  const limit = Number.isFinite(usage.limit)
-    ? Math.max(usage.limit, 0)
-    : fallback.limit;
-
-  return {
-    used,
-    limit,
-  };
-};
 
 const WorkspaceSettingsContent = ({
   workspace,
@@ -125,6 +77,10 @@ const WorkspaceSettingsContent = ({
   }));
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
+
+  const projects = useProjectStore(
+    (state) => state.projectsByWorkspace[workspace.id] ?? EMPTY_PROJECTS,
+  );
 
   const isUpdating = useWorkspaceStore((state) => state.isUpdating);
 
@@ -167,29 +123,14 @@ const WorkspaceSettingsContent = ({
     return <Navigate to={`/workspaces/${workspace.id}/overview`} replace />;
   }
 
-  const projects = getProjectsByWorkspaceId(workspace.id);
+  const usage = getWorkspaceUsage(workspace, projects);
 
-  const projectsLimit = workspaceProjectLimits[workspace.plan];
+  const workspaceUsage = usage.data;
+  const dataPercentage = getPercentage(usage.data);
 
-  const workspaceUsage = normalizeWorkspaceUsage(
-    workspace.usage,
-    workspace.plan,
-  );
-
-  const projectsUsed = projects.length;
-
-  const projectPercentage =
-    projectsLimit > 0
-      ? Math.min(Math.max((projectsUsed / projectsLimit) * 100, 0), 100)
-      : 0;
-
-  const dataPercentage =
-    workspaceUsage.limit > 0
-      ? Math.min(
-          Math.max((workspaceUsage.used / workspaceUsage.limit) * 100, 0),
-          100,
-        )
-      : 0;
+  const projectsUsed = usage.projects.used;
+  const projectsLimit = usage.projects.limit;
+  const projectPercentage = getPercentage(usage.projects);
 
   const normalizedFormName = form.name.trim();
 
@@ -620,10 +561,8 @@ const WorkspaceSettingsContent = ({
                     <h3 className="text-base font-semibold text-slate-950">
                       Current Workspace Usage
                     </h3>
-
                     <p className="mt-1 text-sm leading-relaxed text-slate-500">
-                      Usage values are currently generated from dummy workspace
-                      and project data.
+                      Projects and data used in this workspace.
                     </p>
                   </div>
 

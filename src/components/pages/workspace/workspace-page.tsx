@@ -15,14 +15,15 @@ import { useEffect, useMemo } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
 import { getActivitiesByWorkspaceId } from '@/data/mocks/workspace-activities';
+import {
+  formatCompactNumber,
+  getPercentage,
+  getWorkspaceUsage,
+} from '@/lib/usage/workspace-usage';
 import { useProjectStore } from '@/stores/project-store';
 import { useWorkspaceStore } from '@/stores/workspace-store';
 import type { Project, ProjectStatus } from '@/types/project';
-import {
-  WorkspacePlan,
-  WorkspaceRole,
-  type WorkspaceUsage,
-} from '@/types/workspace';
+import { WorkspaceRole } from '@/types/workspace';
 import type { WorkspaceActivityType } from '@/types/workspace-activity';
 
 interface WorkspaceRouteParams extends Record<string, string | undefined> {
@@ -73,27 +74,6 @@ const activityIconMap: Record<WorkspaceActivityType, typeof Activity> = {
   PROJECT_ARCHIVED: Activity,
 };
 
-const workspaceUsageFallback: Record<WorkspacePlan, WorkspaceUsage> = {
-  [WorkspacePlan.FREE]: {
-    used: 0,
-    limit: 10_000,
-  },
-  [WorkspacePlan.PRO]: {
-    used: 0,
-    limit: 50_000,
-  },
-  [WorkspacePlan.ENTERPRISE]: {
-    used: 0,
-    limit: 250_000,
-  },
-};
-
-const workspaceProjectLimit: Record<WorkspacePlan, number> = {
-  [WorkspacePlan.FREE]: 2,
-  [WorkspacePlan.PRO]: 5,
-  [WorkspacePlan.ENTERPRISE]: 25,
-};
-
 const projectCreatorRoles: WorkspaceRole[] = [
   WorkspaceRole.OWNER,
   WorkspaceRole.ADMIN,
@@ -104,13 +84,6 @@ const memberManagerRoles: WorkspaceRole[] = [
   WorkspaceRole.OWNER,
   WorkspaceRole.ADMIN,
 ];
-
-const formatCompactNumber = (value: number): string => {
-  return new Intl.NumberFormat('en-US', {
-    notation: 'compact',
-    maximumFractionDigits: 1,
-  }).format(value);
-};
 
 const formatDate = (value: string): string => {
   const date = new Date(value);
@@ -148,30 +121,6 @@ const getProjectTarget = (project: Project): string => {
     `/workspaces/${project.workspaceId}` +
     `/projects/${project.id}/${targetPage}`
   );
-};
-
-const normalizeWorkspaceUsage = (
-  usage: WorkspaceUsage | undefined,
-  plan: WorkspacePlan,
-): WorkspaceUsage => {
-  const fallback = workspaceUsageFallback[plan];
-
-  if (!usage) {
-    return fallback;
-  }
-
-  const normalizedUsed = Number.isFinite(usage.used)
-    ? Math.max(usage.used, 0)
-    : fallback.used;
-
-  const normalizedLimit = Number.isFinite(usage.limit)
-    ? Math.max(usage.limit, 0)
-    : fallback.limit;
-
-  return {
-    used: normalizedUsed,
-    limit: normalizedLimit,
-  };
 };
 
 const WorkspaceOverviewPage = () => {
@@ -250,10 +199,8 @@ const WorkspaceOverviewPage = () => {
 
   const workspaceRole = workspace.role ?? WorkspaceRole.OWNER;
 
-  const workspaceUsage = normalizeWorkspaceUsage(
-    workspace.usage,
-    workspace.plan,
-  );
+  const usage = getWorkspaceUsage(workspace, projects);
+  const workspaceUsage = usage.data;
 
   const workspaceMembersCount = workspace.membersCount ?? 1;
 
@@ -282,20 +229,9 @@ const WorkspaceOverviewPage = () => {
     )
     .slice(0, 5);
 
-  const projectsLimit = workspaceProjectLimit[workspace.plan];
-
-  const projectUsagePercentage =
-    projectsLimit > 0
-      ? Math.min(Math.max((projects.length / projectsLimit) * 100, 0), 100)
-      : 0;
-
-  const dataUsagePercentage =
-    workspaceUsage.limit > 0
-      ? Math.min(
-          Math.max((workspaceUsage.used / workspaceUsage.limit) * 100, 0),
-          100,
-        )
-      : 0;
+  const projectsLimit = usage.projects.limit;
+  const projectUsagePercentage = getPercentage(usage.projects);
+  const dataUsagePercentage = getPercentage(usage.data);
 
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8">
