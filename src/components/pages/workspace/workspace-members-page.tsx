@@ -9,8 +9,8 @@ import MemberStatusBadge from '@/components/fragments/workspace/member-status-ba
 import { useWorkspaceStore } from '@/stores/workspace-store';
 import { WorkspaceRole } from '@/types/workspace';
 import type {
-  WorkspaceMember,
   WorkspaceMemberRole,
+  WorkspaceMemberStatus,
 } from '@/types/workspace-member';
 import { useWorkspaceMembers } from '@/hooks/use-member-workspace';
 
@@ -19,37 +19,51 @@ interface WorkspaceRouteParams extends Record<string, string | undefined> {
 }
 
 type RoleFilter = 'ALL' | WorkspaceMemberRole;
+type StatusFilter = 'ALL' | WorkspaceMemberStatus;
 
-const ROLES: { id: WorkspaceMemberRole; label: string; access: string }[] = [
+const ROLES: {
+  id: WorkspaceMemberRole;
+  label: string;
+  access: string;
+  dotClassName: string;
+}[] = [
   {
     id: 'OWNER',
     label: 'Owner',
-    access: 'Full control, including billing and deleting the workspace.',
+    access:
+      'Full control over members, projects, workspace settings, billing, and workspace deletion.',
+    dotClassName: 'bg-violet-500',
   },
   {
     id: 'ADMIN',
     label: 'Admin',
-    access: 'Manages members, projects, and workspace settings.',
+    access:
+      'Manage workspace members and projects without ownership or billing access.',
+    dotClassName: 'bg-blue-500',
   },
   {
     id: 'ANALYST',
     label: 'Analyst',
-    access: 'Creates projects and explores the results.',
+    access:
+      'Create research projects, process data, and explore analysis results.',
+    dotClassName: 'bg-emerald-500',
   },
   {
     id: 'VIEWER',
     label: 'Viewer',
-    access: 'Views results without changing anything.',
+    access:
+      'View project insights without editing data or changing workspace configuration.',
+    dotClassName: 'bg-slate-400',
   },
 ];
+
+const selectClassName =
+  'h-10 min-w-32 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition hover:border-slate-300 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 sm:flex-none';
 
 const memberManagerRoles: WorkspaceRole[] = [
   WorkspaceRole.OWNER,
   WorkspaceRole.ADMIN,
 ];
-
-const pluralize = (count: number, noun: string): string =>
-  `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 const formatDate = (value?: string): string =>
   value
@@ -60,15 +74,11 @@ const formatDate = (value?: string): string =>
       })
     : '-';
 
-const getDateLabel = (member: WorkspaceMember): string =>
-  member.status === 'PENDING'
-    ? `Invited ${formatDate(member.invitedAt)}`
-    : formatDate(member.joinedAt);
-
 const WorkspaceMembersPage = () => {
   const { workspaceId = '' } = useParams<WorkspaceRouteParams>();
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [isInviteOpen, setIsInviteOpen] = useState(false);
 
   const workspace = useWorkspaceStore((state) =>
@@ -84,32 +94,48 @@ const WorkspaceMembersPage = () => {
     workspace.role ?? WorkspaceRole.OWNER,
   );
 
-  const pendingCount = members.filter(
-    (member) => member.status === 'PENDING',
-  ).length;
-  const activeCount = members.length - pendingCount;
+  const stats = [
+    {
+      label: 'Active members',
+      value: members.filter((member) => member.status === 'ACTIVE').length,
+    },
+    {
+      label: 'Owners',
+      value: members.filter((member) => member.role === 'OWNER').length,
+    },
+    {
+      label: 'Administrators',
+      value: members.filter((member) => member.role === 'ADMIN').length,
+    },
+    {
+      label: 'Pending invites',
+      value: members.filter((member) => member.status === 'PENDING').length,
+    },
+  ];
 
   const search = searchQuery.trim().toLowerCase();
   const visibleMembers = members.filter(
     (member) =>
       (roleFilter === 'ALL' || member.role === roleFilter) &&
+      (statusFilter === 'ALL' || member.status === statusFilter) &&
       `${member.name ?? ''} ${member.email}`.toLowerCase().includes(search),
   );
 
   return (
     <div className="mx-auto w-full max-w-[1184px] space-y-7 px-6 py-9 lg:px-8">
-      <header className="flex flex-wrap items-end justify-between gap-5">
+      <header className="flex flex-wrap items-start justify-between gap-5">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-slate-950">
-            Team members
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+            Workspace
+          </p>
+          <h1 className="mt-2 text-[28px] font-semibold leading-tight tracking-tight text-slate-950">
+            Team Members
           </h1>
-          {!workspace.isPersonal && (
-            <p className="mt-1.5 text-sm text-slate-600">
-              {pluralize(activeCount, 'member')}
-              {pendingCount > 0 &&
-                `, ${pluralize(pendingCount, 'pending invite')}`}
-            </p>
-          )}
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+            Manage members, workspace roles, and collaboration access for{' '}
+            <span className="font-medium text-slate-900">{workspace.name}</span>
+            .
+          </p>
         </div>
 
         {!workspace.isPersonal && canManageMembers && (
@@ -119,7 +145,7 @@ const WorkspaceMembersPage = () => {
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-red-600 pl-3.5 pr-4 text-sm font-medium text-white transition-colors hover:bg-red-700"
           >
             <UserPlus size={16} />
-            Invite member
+            Invite Member
           </button>
         )}
       </header>
@@ -142,31 +168,42 @@ const WorkspaceMembersPage = () => {
         </section>
       ) : (
         <>
-          <section className="rounded-xl border border-slate-200 bg-white">
-            {members.length > 1 && (
-              <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
-                <div className="relative flex-1">
-                  <Search
-                    size={16}
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    aria-label="Search members"
-                    placeholder="Search by name or email"
-                    className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
-                  />
-                </div>
+          <dl className="flex flex-wrap gap-x-9 gap-y-4">
+            {stats.map(({ label, value }) => (
+              <div key={label}>
+                <dt className="text-xs font-medium text-slate-500">{label}</dt>
+                <dd className="mt-1 text-xl font-semibold tracking-tight text-slate-950">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
 
+          <section className="rounded-xl border border-slate-200 bg-white">
+            <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row">
+              <div className="relative flex-1">
+                <Search
+                  size={16}
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  aria-label="Search members"
+                  placeholder="Search by name or email"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-10 pr-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 hover:border-slate-300 focus:border-red-500 focus:bg-white focus:ring-2 focus:ring-red-500/20"
+                />
+              </div>
+
+              <div className="flex gap-2">
                 <select
                   value={roleFilter}
                   onChange={(event) =>
                     setRoleFilter(event.target.value as RoleFilter)
                   }
                   aria-label="Filter by role"
-                  className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none transition focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
+                  className={selectClassName}
                 >
                   <option value="ALL">All roles</option>
                   {ROLES.map(({ id, label }) => (
@@ -175,32 +212,48 @@ const WorkspaceMembersPage = () => {
                     </option>
                   ))}
                 </select>
+
+                <select
+                  value={statusFilter}
+                  onChange={(event) =>
+                    setStatusFilter(event.target.value as StatusFilter)
+                  }
+                  aria-label="Filter by status"
+                  className={selectClassName}
+                >
+                  <option value="ALL">All status</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="PENDING">Pending</option>
+                </select>
               </div>
-            )}
+            </div>
 
             {visibleMembers.length === 0 ? (
               <p className="px-6 py-14 text-center text-sm text-slate-600">
-                No members match your search.
+                No members match your search or filters.
               </p>
             ) : (
               <table className="w-full table-fixed text-left text-sm">
-                <thead className="border-b border-slate-100 text-xs text-slate-500">
+                <thead className="border-b border-slate-100 bg-slate-50/60 text-[11px] uppercase tracking-wider text-slate-500">
                   <tr>
-                    <th scope="col" className="py-2.5 pl-6 pr-3 font-medium">
+                    <th scope="col" className="py-3 pl-6 pr-3 font-semibold">
                       Member
                     </th>
-                    <th scope="col" className="w-28 px-3 py-2.5 font-medium">
+                    <th
+                      scope="col"
+                      className="w-28 px-3 py-3 font-semibold lg:w-44"
+                    >
                       Role
                     </th>
                     <th
                       scope="col"
-                      className="hidden w-32 px-3 py-2.5 font-medium sm:table-cell"
+                      className="hidden w-32 px-3 py-3 font-semibold sm:table-cell lg:w-44"
                     >
                       Status
                     </th>
                     <th
                       scope="col"
-                      className="hidden w-48 px-3 py-2.5 font-medium lg:table-cell"
+                      className="hidden w-48 px-3 py-3 font-semibold lg:table-cell"
                     >
                       Joined
                     </th>
@@ -212,12 +265,15 @@ const WorkspaceMembersPage = () => {
 
                 <tbody className="divide-y divide-slate-100">
                   {visibleMembers.map((member) => (
-                    <tr key={member.id}>
+                    <tr
+                      key={member.id}
+                      className="transition-colors hover:bg-slate-50/60"
+                    >
                       <th scope="row" className="py-3.5 pl-6 pr-3 font-normal">
                         <span className="flex items-center gap-3">
                           <span
                             aria-hidden="true"
-                            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700"
+                            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600"
                           >
                             {member.initials}
                           </span>
@@ -225,11 +281,9 @@ const WorkspaceMembersPage = () => {
                             <span className="block truncate font-medium text-slate-900">
                               {member.name ?? member.email}
                             </span>
-                            {member.name && (
-                              <span className="mt-0.5 block truncate text-[13px] text-slate-500">
-                                {member.email}
-                              </span>
-                            )}
+                            <span className="mt-0.5 block truncate text-xs text-slate-500">
+                              {member.email}
+                            </span>
                           </span>
                         </span>
                       </th>
@@ -240,10 +294,19 @@ const WorkspaceMembersPage = () => {
                         <MemberStatusBadge status={member.status} />
                       </td>
                       <td className="hidden px-3 py-3.5 text-slate-600 lg:table-cell">
-                        {getDateLabel(member)}
+                        {member.status === 'PENDING' ? (
+                          <>
+                            {formatDate(member.invitedAt)}
+                            <span className="mt-0.5 block text-xs text-slate-500">
+                              Invitation sent
+                            </span>
+                          </>
+                        ) : (
+                          formatDate(member.joinedAt)
+                        )}
                       </td>
                       <td className="py-3.5 pr-4 text-right">
-                        {canManageMembers && member.role !== 'OWNER' && (
+                        {canManageMembers && (
                           <MemberActionMenu member={member} />
                         )}
                       </td>
@@ -252,17 +315,31 @@ const WorkspaceMembersPage = () => {
                 </tbody>
               </table>
             )}
+
+            <p className="border-t border-slate-100 px-6 py-3.5 text-xs text-slate-500">
+              Showing {visibleMembers.length} of {members.length}{' '}
+              {members.length === 1 ? 'member' : 'members'}
+            </p>
           </section>
 
-          <section>
-            <h2 className="font-semibold text-slate-950">
-              What each role can do
-            </h2>
-            <dl className="mt-3 grid gap-x-10 gap-y-4 sm:grid-cols-2">
-              {ROLES.map(({ id, label, access }) => (
-                <div key={id} className="text-sm">
-                  <dt className="font-medium text-slate-900">{label}</dt>
-                  <dd className="mt-0.5 leading-relaxed text-slate-600">
+          <section className="pt-5">
+            <h2 className="font-semibold text-slate-950">Workspace Roles</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Roles control the level of access each member has in this
+              workspace.
+            </p>
+
+            <dl className="mt-6 grid gap-x-12 gap-y-6 border-t border-slate-200 pt-6 md:grid-cols-2">
+              {ROLES.map(({ id, label, access, dotClassName }) => (
+                <div key={id} className="relative pl-[22px] text-sm">
+                  <dt className="font-semibold text-slate-900">
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-0 top-1.5 size-2 rounded-full ${dotClassName}`}
+                    />
+                    {label}
+                  </dt>
+                  <dd className="mt-1 leading-relaxed text-slate-600">
                     {access}
                   </dd>
                 </div>
