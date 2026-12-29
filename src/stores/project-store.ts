@@ -153,6 +153,15 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
   return fallback;
 };
 
+const getCreatedAtFromId = (id: string): string => {
+  const isObjectId = /^[0-9a-f]{24}$/i.test(id);
+  const timestamp = isObjectId
+    ? parseInt(id.slice(0, 8), 16) * 1000
+    : Date.now();
+
+  return new Date(timestamp).toISOString();
+};
+
 const normalizeProject = (project: Project, workspaceId: string): Project => {
   const processingStatus =
     project.processing?.status ?? project.status ?? 'CREATED';
@@ -169,10 +178,14 @@ const normalizeProject = (project: Project, workspaceId: string): Project => {
     ? Math.max(project.topicCounte ?? 0, 0)
     : 0;
 
+  const id = project._id ?? project.id;
+
+  const createdAt = project.createdAt ?? getCreatedAtFromId(id);
+
   return {
     ...project,
 
-    id: project._id ?? project.id,
+    id,
 
     workspaceId: project.workspaceId ?? workspaceId,
 
@@ -195,10 +208,9 @@ const normalizeProject = (project: Project, workspaceId: string): Project => {
 
     topicCounte: topicCount,
 
-    createdAt: project.createdAt ?? new Date().toISOString(),
+    createdAt,
 
-    updatedAt:
-      project.updatedAt ?? project.createdAt ?? new Date().toISOString(),
+    updatedAt: project.updatedAt ?? createdAt,
 
     /*
      * Compatibility field lama.
