@@ -1,4 +1,11 @@
-import { Folder, LoaderCircle, Plus } from 'lucide-react';
+import {
+  Clock3,
+  Database,
+  Folder,
+  LoaderCircle,
+  Plus,
+  Users,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
@@ -11,6 +18,7 @@ import { useProjectStore } from '@/stores/project-store';
 import { useWorkspaceStore } from '@/stores/workspace-store';
 import type { Project, ProjectStatus } from '@/types/project';
 import { WorkspaceRole } from '@/types/workspace';
+import { useWorkspaceMembers } from '@/hooks/use-member-workspace';
 
 interface WorkspaceRouteParams extends Record<string, string | undefined> {
   workspaceId: string;
@@ -99,6 +107,9 @@ const WorkspaceOverviewPage = () => {
   );
   const error = useProjectStore((state) => state.error);
   const fetchProjects = useProjectStore((state) => state.fetchProjects);
+  const activeMembers = useWorkspaceMembers(workspaceId).filter(
+    (member) => member.status === 'ACTIVE',
+  );
 
   const processingProjects = projects.filter(isProcessing);
   const hasProcessingProjects = processingProjects.length > 0;
@@ -162,18 +173,35 @@ const WorkspaceOverviewPage = () => {
     .slice(0, RECENT_PROJECTS_LIMIT);
 
   const summary = [
-    { label: 'Projects', value: projects.length },
-    { label: 'In progress', value: processingProjects.length },
     {
-      label: 'Completed',
-      value: projects.filter((project) => project.status === 'COMPLETED')
-        .length,
+      label: 'Total Projects',
+      value: projects.length,
+      caption: 'All research projects',
+      icon: Folder,
+      iconClassName: 'bg-slate-100 text-slate-600',
     },
     {
-      label: 'Tweets analyzed',
+      label: 'Processing',
+      value: processingProjects.length,
+      caption: 'Active analysis processes',
+      icon: Clock3,
+      iconClassName: 'bg-blue-50 text-blue-600',
+    },
+    {
+      label: 'Data Used',
       value: formatCompactNumber(
         getWorkspaceUsage(workspace, projects).data.used,
       ),
+      caption: 'Public conversations processed',
+      icon: Database,
+      iconClassName: 'bg-red-50 text-red-600',
+    },
+    {
+      label: 'Members',
+      value: activeMembers.length,
+      caption: 'Workspace collaborators',
+      icon: Users,
+      iconClassName: 'bg-emerald-50 text-emerald-600',
     },
   ];
 
@@ -215,16 +243,55 @@ const WorkspaceOverviewPage = () => {
         </div>
       </header>
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-100 lg:grid-cols-4">
-        {summary.map(({ label, value }) => (
-          <div key={label} className="bg-white px-6 py-5">
-            <dt className="text-[13px] text-slate-600">{label}</dt>
-            <dd className="mt-1.5 text-[28px] font-semibold leading-8 tracking-tight text-slate-950">
-              {value}
-            </dd>
+      <section
+        aria-label="Summary"
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        {summary.map(({ label, value, caption, icon: Icon, iconClassName }) => (
+          <div
+            key={label}
+            className="rounded-xl border border-slate-200 bg-white p-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-600">{label}</p>
+                <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
+                  {value}
+                </p>
+              </div>
+
+              <span
+                className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${iconClassName}`}
+              >
+                <Icon size={18} />
+              </span>
+            </div>
+
+            <div className="mt-2 flex min-h-6 items-center gap-2">
+              {label === 'Members' && (
+                <div aria-hidden="true" className="flex shrink-0 -space-x-2">
+                  {activeMembers.slice(0, 3).map((member) => (
+                    <span
+                      key={member.id}
+                      className="flex size-6 items-center justify-center rounded-full bg-slate-700 text-[11px] font-semibold text-white ring-2 ring-white"
+                    >
+                      {(member.name || member.email).charAt(0).toUpperCase()}
+                    </span>
+                  ))}
+
+                  {activeMembers.length > 3 && (
+                    <span className="flex size-6 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600 ring-2 ring-white">
+                      +{activeMembers.length - 3}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <p className="text-xs text-slate-500">{caption}</p>
+            </div>
           </div>
         ))}
-      </dl>
+      </section>
 
       <div className="flex flex-col items-start gap-6 lg:flex-row">
         <section className="w-full min-w-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white">
