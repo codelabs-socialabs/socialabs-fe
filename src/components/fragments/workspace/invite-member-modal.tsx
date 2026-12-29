@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 
 import { useWorkspaceMemberStore } from '@/stores/workspace-member-store';
 import type { WorkspaceMemberRole } from '@/types/workspace-member';
+import { useWorkspaceMembers } from '@/hooks/use-member-workspace';
 
 interface InviteMemberModalProps {
   isOpen: boolean;
@@ -31,6 +32,7 @@ const InviteMemberModal = ({
   const [error, setError] = useState<string | null>(null);
 
   const inviteMember = useWorkspaceMemberStore((state) => state.inviteMember);
+  const members = useWorkspaceMembers(workspaceId);
 
   const resetForm = (): void => {
     setForm(initialForm);
@@ -74,17 +76,11 @@ const InviteMemberModal = ({
       return;
     }
 
-    const member = inviteMember({
-      workspaceId,
-      email,
-      role: form.role,
-    });
-
-    if (!member) {
+    if (members.some((member) => member.email.toLowerCase() === email)) {
       setError('This person is already a member or has a pending invitation.');
       return;
     }
-
+    inviteMember({ workspaceId, email, role: form.role });
     handleClose();
   };
 
@@ -188,7 +184,8 @@ const InviteMemberModal = ({
               </select>
 
               <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                You can change the member role later from the members table.
+                Invitation emails are not available yet. The invite is only
+                saved in this browser.
               </p>
             </div>
 
