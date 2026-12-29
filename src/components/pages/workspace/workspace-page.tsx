@@ -1,77 +1,57 @@
-import {
-  Activity,
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  Database,
-  Folder,
-  LoaderCircle,
-  Plus,
-  Settings,
-  UserPlus,
-  Users,
-} from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { Folder, LoaderCircle, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 
-import { getActivitiesByWorkspaceId } from '@/data/mocks/workspace-activities';
+import CreateProjectModal from '@/components/fragments/project/create-project-modal';
 import {
   formatCompactNumber,
-  getPercentage,
   getWorkspaceUsage,
 } from '@/lib/usage/workspace-usage';
 import { useProjectStore } from '@/stores/project-store';
 import { useWorkspaceStore } from '@/stores/workspace-store';
 import type { Project, ProjectStatus } from '@/types/project';
 import { WorkspaceRole } from '@/types/workspace';
-import type { WorkspaceActivityType } from '@/types/workspace-activity';
 
 interface WorkspaceRouteParams extends Record<string, string | undefined> {
   workspaceId: string;
 }
 
-const EMPTY_PROJECTS: Project[] = [];
-
 interface StatusAppearance {
   label: string;
-  className: string;
+  textClassName: string;
   dotClassName: string;
 }
 
-const projectStatusAppearance: Record<ProjectStatus, StatusAppearance> = {
+const EMPTY_PROJECTS: Project[] = [];
+const RECENT_PROJECTS_LIMIT = 5;
+const PROGRESS_REFRESH_MS = 10_000;
+
+const statusAppearance: Record<ProjectStatus, StatusAppearance> = {
   CREATED: {
     label: 'Created',
-    className: 'bg-slate-100 text-slate-600',
+    textClassName: 'text-slate-600',
     dotClassName: 'bg-slate-400',
   },
   CRAWLING: {
-    label: 'Crawling Data',
-    className: 'bg-blue-50 text-blue-700',
+    label: 'Crawling',
+    textClassName: 'text-blue-700',
     dotClassName: 'bg-blue-500',
   },
   MODELING: {
-    label: 'AI Modeling',
-    className: 'bg-purple-50 text-purple-700',
+    label: 'Modeling',
+    textClassName: 'text-purple-700',
     dotClassName: 'bg-purple-500',
   },
   COMPLETED: {
     label: 'Completed',
-    className: 'bg-emerald-50 text-emerald-700',
-    dotClassName: 'bg-emerald-500',
+    textClassName: 'text-emerald-700',
+    dotClassName: 'bg-emerald-600',
   },
   FAILED: {
     label: 'Failed',
-    className: 'bg-red-50 text-red-700',
+    textClassName: 'text-red-700',
     dotClassName: 'bg-red-500',
   },
-};
-
-const activityIconMap: Record<WorkspaceActivityType, typeof Activity> = {
-  PROJECT_CREATED: Folder,
-  ANALYSIS_COMPLETED: CheckCircle2,
-  MEMBER_JOINED: Users,
-  DATASET_EXPORTED: Database,
-  PROJECT_ARCHIVED: Activity,
 };
 
 const projectCreatorRoles: WorkspaceRole[] = [
@@ -85,133 +65,93 @@ const memberManagerRoles: WorkspaceRole[] = [
   WorkspaceRole.ADMIN,
 ];
 
-const formatDate = (value: string): string => {
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return '-';
-  }
-
-  return date.toLocaleDateString('en-US', {
+const formatDate = (value: string): string =>
+  new Date(value).toLocaleDateString('en-US', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
-};
 
-const formatActivityTime = (value: string): string => {
-  const date = new Date(value);
+const isProcessing = (project: Project): boolean =>
+  project.status === 'CRAWLING' || project.status === 'MODELING';
 
-  if (Number.isNaN(date.getTime())) {
-    return '-';
-  }
-
-  return new Intl.DateTimeFormat('en-US', {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date);
-};
-
-const getProjectTarget = (project: Project): string => {
-  const targetPage = project.status === 'COMPLETED' ? 'overview' : 'processing';
-
-  return (
-    `/workspaces/${project.workspaceId}` +
-    `/projects/${project.id}/${targetPage}`
-  );
-};
+const getProjectPath = (project: Project): string =>
+  `/workspaces/${project.workspaceId}/projects/${project.id}/${
+    project.status === 'COMPLETED' ? 'overview' : 'processing'
+  }`;
 
 const WorkspaceOverviewPage = () => {
-  const { workspaceId } = useParams<WorkspaceRouteParams>();
+  const { workspaceId = '' } = useParams<WorkspaceRouteParams>();
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  const workspace = useWorkspaceStore((state) =>
+    state.workspaces.find((item) => item.id === workspaceId),
+  );
 
-  const workspace = useMemo(() => {
-    if (!workspaceId) {
-      return undefined;
-    }
-
-    return workspaces.find((item) => item.id === workspaceId);
-  }, [workspaceId, workspaces]);
-
+  const projects = useProjectStore(
+    (state) => state.projectsByWorkspace[workspaceId] ?? EMPTY_PROJECTS,
+  );
+  const isInitialized = useProjectStore((state) =>
+    state.initializedWorkspaceIds.includes(workspaceId),
+  );
+  const isLoading = useProjectStore((state) =>
+    state.loadingWorkspaceIds.includes(workspaceId),
+  );
+  const error = useProjectStore((state) => state.error);
   const fetchProjects = useProjectStore((state) => state.fetchProjects);
 
-  const projects = useProjectStore((state) => {
-    if (!workspaceId) {
-      return EMPTY_PROJECTS;
-    }
-
-    return state.projectsByWorkspace[workspaceId] ?? EMPTY_PROJECTS;
-  });
-
-  const loadingWorkspaceIds = useProjectStore(
-    (state) => state.loadingWorkspaceIds,
-  );
-
-  const initializedWorkspaceIds = useProjectStore(
-    (state) => state.initializedWorkspaceIds,
-  );
-
-  const isLoadingProjects = workspaceId
-    ? loadingWorkspaceIds.includes(workspaceId)
-    : false;
-
-  const isProjectsInitialized = workspaceId
-    ? initializedWorkspaceIds.includes(workspaceId)
-    : false;
+  const processingProjects = projects.filter(isProcessing);
+  const hasProcessingProjects = processingProjects.length > 0;
 
   useEffect(() => {
-    if (!workspaceId) {
-      return;
+    if (workspaceId) {
+      void fetchProjects(workspaceId);
     }
-
-    void fetchProjects(workspaceId);
   }, [fetchProjects, workspaceId]);
 
-  const activities = useMemo(() => {
-    if (!workspaceId) {
-      return [];
-    }
+  // Keep the progress bars up to date while an analysis is running.
+  useEffect(() => {
+    if (!hasProcessingProjects) return;
 
-    return getActivitiesByWorkspaceId(workspaceId);
-  }, [workspaceId]);
+    const intervalId = window.setInterval(() => {
+      void fetchProjects(workspaceId, true);
+    }, PROGRESS_REFRESH_MS);
 
-  if (!workspaceId) {
-    return <Navigate to="/workspaces" replace />;
-  }
+    return () => window.clearInterval(intervalId);
+  }, [fetchProjects, hasProcessingProjects, workspaceId]);
 
   if (!workspace) {
     return <Navigate to="/workspaces" replace />;
   }
 
-  if (isLoadingProjects || !isProjectsInitialized) {
+  if (!isInitialized) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="flex items-center gap-3 text-sm text-slate-500">
-          <LoaderCircle className="size-5 animate-spin text-red-600" />
-          Loading projects...
-        </div>
+      <div className="flex min-h-[60vh] items-center justify-center text-sm text-slate-600">
+        {error && !isLoading ? (
+          <div className="text-center">
+            <p>Projects could not be loaded.</p>
+            <button
+              type="button"
+              onClick={() => void fetchProjects(workspaceId)}
+              className="mt-3 h-10 rounded-lg border border-slate-300 bg-white px-4 font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <LoaderCircle className="size-5 animate-spin text-red-600" />
+            Loading projects...
+          </div>
+        )}
       </div>
     );
   }
 
-  const workspaceRole = workspace.role ?? WorkspaceRole.OWNER;
-
-  const usage = getWorkspaceUsage(workspace, projects);
-  const workspaceUsage = usage.data;
-
-  const workspaceMembersCount = workspace.membersCount ?? 1;
-
-  const canCreateProject = projectCreatorRoles.includes(workspaceRole);
-
+  const role = workspace.role ?? WorkspaceRole.OWNER;
+  const canCreateProject = projectCreatorRoles.includes(role);
   const canInviteMember =
-    !workspace.isPersonal && memberManagerRoles.includes(workspaceRole);
-
-  const processingProjects = projects.filter(
-    (project) => project.status === 'CRAWLING' || project.status === 'MODELING',
-  );
+    !workspace.isPersonal && memberManagerRoles.includes(role);
 
   const recentProjects = [...projects]
     .sort(
@@ -219,497 +159,222 @@ const WorkspaceOverviewPage = () => {
         new Date(second.createdAt).getTime() -
         new Date(first.createdAt).getTime(),
     )
-    .slice(0, 4);
+    .slice(0, RECENT_PROJECTS_LIMIT);
 
-  const recentActivities = [...activities]
-    .sort(
-      (first, second) =>
-        new Date(second.createdAt).getTime() -
-        new Date(first.createdAt).getTime(),
-    )
-    .slice(0, 5);
+  const summary = [
+    { label: 'Projects', value: projects.length },
+    { label: 'In progress', value: processingProjects.length },
+    {
+      label: 'Completed',
+      value: projects.filter((project) => project.status === 'COMPLETED')
+        .length,
+    },
+    {
+      label: 'Tweets analyzed',
+      value: formatCompactNumber(
+        getWorkspaceUsage(workspace, projects).data.used,
+      ),
+    },
+  ];
 
-  const projectsLimit = usage.projects.limit;
-  const projectUsagePercentage = getPercentage(usage.projects);
-  const dataUsagePercentage = getPercentage(usage.data);
+  const newProjectButton = canCreateProject && (
+    <button
+      type="button"
+      onClick={() => setIsModalOpen(true)}
+      className="inline-flex h-10 items-center gap-2 rounded-lg bg-red-600 pl-3 pr-4 text-sm font-medium text-white transition-colors hover:bg-red-700"
+    >
+      <Plus size={17} />
+      New project
+    </button>
+  );
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8">
-      {/* Header */}
-      <header className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
-        <div>
-          <p className="text-sm font-medium text-red-600">Workspace Overview</p>
-
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">
+    <div className="mx-auto w-full max-w-[1184px] space-y-7 px-6 py-9 lg:px-8">
+      <header className="flex flex-wrap items-end justify-between gap-5">
+        <div className="min-w-0">
+          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-slate-950">
             {workspace.name}
           </h1>
-
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-500">
-            {workspace.description}
-          </p>
+          {workspace.description && (
+            <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600">
+              {workspace.description}
+            </p>
+          )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap gap-2.5">
           {canInviteMember && (
             <Link
               to={`/workspaces/${workspace.id}/members`}
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
+              className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
             >
-              <UserPlus size={16} />
-              Invite Member
+              Invite member
             </Link>
           )}
-
-          {canCreateProject && (
-            <Link
-              to={`/workspaces/${workspace.id}/projects`}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700"
-            >
-              <Plus size={16} />
-              New Project
-            </Link>
-          )}
+          {newProjectButton}
         </div>
       </header>
 
-      {/* Stats */}
-      <section className="mb-10 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">
-                Total Projects
-              </p>
-
-              <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
-                {projects.length}
-              </p>
-            </div>
-
-            <div className="flex size-9 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-              <Folder size={17} />
-            </div>
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-100 lg:grid-cols-4">
+        {summary.map(({ label, value }) => (
+          <div key={label} className="bg-white px-6 py-5">
+            <dt className="text-[13px] text-slate-600">{label}</dt>
+            <dd className="mt-1.5 text-[28px] font-semibold leading-8 tracking-tight text-slate-950">
+              {value}
+            </dd>
           </div>
+        ))}
+      </dl>
 
-          <p className="mt-3 text-xs text-slate-400">All research projects</p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">Processing</p>
-
-              <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
-                {processingProjects.length}
-              </p>
-            </div>
-
-            <div className="flex size-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-              <Clock3 size={17} />
-            </div>
-          </div>
-
-          <p className="mt-3 text-xs text-slate-400">
-            Active analysis processes
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">Data Used</p>
-
-              <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
-                {formatCompactNumber(workspaceUsage.used)}
-              </p>
-            </div>
-
-            <div className="flex size-9 items-center justify-center rounded-lg bg-red-50 text-red-600">
-              <Database size={17} />
-            </div>
-          </div>
-
-          <p className="mt-3 text-xs text-slate-400">
-            Public conversations processed
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-sm font-medium text-slate-500">Members</p>
-
-              <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
-                {workspaceMembersCount}
-              </p>
-            </div>
-
-            <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <Users size={17} />
-            </div>
-          </div>
-
-          <p className="mt-3 text-xs text-slate-400">Workspace collaborators</p>
-        </div>
-      </section>
-
-      {/* Main grid */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,0.75fr)]">
-        {/* Left column */}
-        <div className="min-w-0 space-y-6">
-          {/* Recent Projects */}
-          <section className="rounded-xl border border-slate-200 bg-white">
-            <div className="flex items-center justify-between gap-4 px-5 py-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-950">
-                  Recent Projects
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Recently created research projects.
-                </p>
-              </div>
-
+      <div className="flex flex-col items-start gap-6 lg:flex-row">
+        <section className="w-full min-w-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="flex items-center justify-between px-6 pb-3 pt-4.5">
+            <h2 className="font-semibold text-slate-950">Recent projects</h2>
+            {projects.length > 0 && (
               <Link
                 to={`/workspaces/${workspace.id}/projects`}
-                className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-red-600 hover:text-red-700"
+                className="text-[13px] font-medium text-red-700 hover:text-red-900"
               >
                 View all
-                <ArrowRight size={15} />
               </Link>
+            )}
+          </div>
+
+          {recentProjects.length === 0 ? (
+            <div className="border-t border-slate-100 px-6 py-14 text-center">
+              <Folder size={24} className="mx-auto text-slate-400" />
+              <h3 className="mt-3 text-sm font-semibold text-slate-900">
+                No projects yet
+              </h3>
+              <p className="mx-auto mb-5 mt-1 max-w-sm text-sm text-slate-600">
+                Create a project to start analyzing public conversations.
+              </p>
+              {newProjectButton}
             </div>
-
-            {recentProjects.length === 0 ? (
-              <div className="border-t border-slate-100 px-5 py-14 text-center">
-                <Folder size={24} className="mx-auto text-slate-400" />
-
-                <h3 className="mt-3 text-sm font-semibold text-slate-900">
-                  No projects yet
-                </h3>
-
-                <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
-                  Create your first research project to begin analyzing public
-                  conversations.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 border-t border-slate-100">
-                {recentProjects.map((project) => {
-                  const status =
-                    projectStatusAppearance[project.status ?? 'CREATED'];
-
-                  return (
-                    <Link
-                      key={project.id}
-                      to={getProjectTarget(project)}
-                      className="group flex items-center justify-between gap-5 px-5 py-4 transition hover:bg-slate-50"
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[520px] text-left text-sm">
+                <thead className="border-b border-slate-100 text-xs text-slate-500">
+                  <tr>
+                    <th scope="col" className="py-2 pl-6 pr-3 font-medium">
+                      Project
+                    </th>
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Status
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-3 py-2 text-right font-medium"
                     >
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-slate-900 transition group-hover:text-red-700">
-                          {project.name}
-                        </h3>
+                      Tweets
+                    </th>
+                    <th
+                      scope="col"
+                      className="py-2 pl-3 pr-6 text-right font-medium"
+                    >
+                      Created
+                    </th>
+                  </tr>
+                </thead>
 
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                          <span className="truncate">{project.keyword}</span>
+                <tbody className="divide-y divide-slate-100">
+                  {recentProjects.map((project) => {
+                    const status =
+                      statusAppearance[project.status ?? 'CREATED'];
 
-                          <span className="text-slate-300">•</span>
-
-                          <span>{formatDate(project.createdAt)}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-3">
-                        <span
-                          className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium sm:inline-flex ${status.className}`}
+                    return (
+                      <tr
+                        key={project.id}
+                        className="relative transition-colors hover:bg-slate-50"
+                      >
+                        <th
+                          scope="row"
+                          className="max-w-64 py-3.5 pl-6 pr-3 font-medium"
                         >
-                          <span
-                            className={`size-1.5 rounded-full ${status.dotClassName}`}
-                          />
-
-                          {status.label}
-                        </span>
-
-                        <ArrowRight
-                          size={16}
-                          className="text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-red-500"
-                        />
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Processing */}
-          <section className="rounded-xl border border-slate-200 bg-white">
-            <div className="px-5 py-4">
-              <h2 className="text-base font-semibold text-slate-950">
-                Analysis in Progress
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Track active data collection and AI processing.
-              </p>
-            </div>
-
-            {processingProjects.length === 0 ? (
-              <div className="flex items-start gap-3 border-t border-slate-100 px-5 py-5">
-                <CheckCircle2
-                  size={18}
-                  className="mt-0.5 shrink-0 text-emerald-500"
-                />
-
-                <div>
-                  <h3 className="text-sm font-medium text-slate-900">
-                    No active analysis
-                  </h3>
-
-                  <p className="mt-1 text-sm text-slate-500">
-                    All current projects have finished processing.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 border-t border-slate-100">
-                {processingProjects.map((project) => {
-                  const status =
-                    projectStatusAppearance[project.status ?? 'CREATED'];
-
-                  const progress = project.status === 'CRAWLING' ? 62 : 84;
-
-                  return (
-                    <Link
-                      key={project.id}
-                      to={getProjectTarget(project)}
-                      className="block px-5 py-4 transition hover:bg-slate-50"
-                    >
-                      <div className="flex items-start justify-between gap-5">
-                        <div className="min-w-0">
-                          <h3 className="truncate text-sm font-semibold text-slate-900">
+                          <Link
+                            to={getProjectPath(project)}
+                            className="block truncate text-slate-900 after:absolute after:inset-0"
+                          >
                             {project.name}
-                          </h3>
-
-                          <p className="mt-1 text-xs text-slate-500">
+                          </Link>
+                          <span className="mt-0.5 block truncate text-[13px] font-normal text-slate-500">
+                            {project.keyword}
+                          </span>
+                        </th>
+                        <td className="px-3 py-3.5">
+                          <span
+                            className={`flex items-center gap-2 ${status.textClassName}`}
+                          >
+                            <span
+                              className={`size-1.5 rounded-full ${status.dotClassName}`}
+                            />
                             {status.label}
-                          </p>
-                        </div>
-
-                        <span className="shrink-0 text-xs font-semibold text-slate-700">
-                          {progress}%
-                        </span>
-                      </div>
-
-                      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-red-500 transition-all"
-                          style={{
-                            width: `${progress}%`,
-                          }}
-                        />
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* Right column */}
-        <div className="min-w-0 space-y-6">
-          {/* Usage */}
-          <section className="rounded-xl border border-slate-200 bg-white p-5">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-base font-semibold text-slate-950">
-                  Workspace Usage
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Current plan resource usage.
-                </p>
-              </div>
-
-              <Link
-                to={`/workspaces/${workspace.id}/settings`}
-                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-red-600 hover:text-red-700"
-              >
-                Details
-                <ArrowRight size={13} />
-              </Link>
+                          </span>
+                        </td>
+                        <td className="px-3 py-3.5 text-right tabular-nums">
+                          {(project.crawledTweets ?? 0).toLocaleString('en-US')}
+                        </td>
+                        <td className="whitespace-nowrap py-3.5 pl-3 pr-6 text-right text-slate-600">
+                          {formatDate(project.createdAt)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
+          )}
+        </section>
 
-            <div className="mt-6 space-y-6">
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-4">
-                  <span className="text-sm font-medium text-slate-700">
-                    Active Projects
-                  </span>
+        {hasProcessingProjects && (
+          <section className="w-full rounded-xl border border-slate-200 bg-white px-6 pb-5.5 pt-4.5 lg:w-80 lg:shrink-0">
+            <h2 className="font-semibold text-slate-950">
+              Analysis in progress
+            </h2>
 
-                  <span className="text-sm font-semibold text-slate-900">
-                    {projects.length}
-                    <span className="font-normal text-slate-400">
-                      {' '}
-                      / {projectsLimit}
+            <div className="mt-4 space-y-5">
+              {processingProjects.map((project) => {
+                const status = statusAppearance[project.status ?? 'CREATED'];
+                const progress = Math.round(project.processing.progress);
+
+                return (
+                  <Link
+                    key={project.id}
+                    to={getProjectPath(project)}
+                    className="group block text-sm"
+                  >
+                    <span className="flex justify-between gap-3">
+                      <span className="truncate font-medium text-slate-900 group-hover:text-red-700">
+                        {project.name}
+                      </span>
+                      <span className="font-semibold tabular-nums">
+                        {progress}%
+                      </span>
                     </span>
-                  </span>
-                </div>
-
-                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-slate-800"
-                    style={{
-                      width: `${projectUsagePercentage}%`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-4">
-                  <span className="text-sm font-medium text-slate-700">
-                    Data Extracted
-                  </span>
-
-                  <span className="text-sm font-semibold text-slate-900">
-                    {formatCompactNumber(workspaceUsage.used)}
-                    <span className="font-normal text-slate-400">
-                      {' '}
-                      / {formatCompactNumber(workspaceUsage.limit)}
+                    <span className="mt-2.5 block h-1.5 overflow-hidden rounded-full bg-slate-100">
+                      <span
+                        className={`block h-full rounded-full transition-[width] ${status.dotClassName}`}
+                        style={{ width: `${progress}%` }}
+                      />
                     </span>
-                  </span>
-                </div>
-
-                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-red-500"
-                    style={{
-                      width: `${dataUsagePercentage}%`,
-                    }}
-                  />
-                </div>
-              </div>
+                    <span className="mt-2 block text-[13px] text-slate-600">
+                      {project.status === 'CRAWLING'
+                        ? 'Collecting tweets'
+                        : 'Analyzing topics'}
+                    </span>
+                  </Link>
+                );
+              })}
             </div>
           </section>
-
-          {/* Recent Activity */}
-          <section className="rounded-xl border border-slate-200 bg-white p-5">
-            <div>
-              <h2 className="text-base font-semibold text-slate-950">
-                Recent Activity
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Latest actions in this workspace.
-              </p>
-            </div>
-
-            {recentActivities.length === 0 ? (
-              <p className="mt-5 text-sm text-slate-500">No recent activity.</p>
-            ) : (
-              <div className="mt-6 space-y-5">
-                {recentActivities.map((activity) => {
-                  const Icon = activityIconMap[activity.type];
-
-                  return (
-                    <div key={activity.id} className="flex gap-3">
-                      <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-                        <Icon size={14} />
-                      </div>
-
-                      <div className="min-w-0">
-                        <p className="text-sm leading-relaxed text-slate-600">
-                          <span className="font-medium text-slate-900">
-                            {activity.actorName}
-                          </span>{' '}
-                          {activity.description}
-                        </p>
-
-                        <p className="mt-0.5 text-xs text-slate-400">
-                          {formatActivityTime(activity.createdAt)}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Quick Actions */}
-          <section className="rounded-xl border border-slate-200 bg-white">
-            <div className="px-5 py-4">
-              <h2 className="text-base font-semibold text-slate-950">
-                Quick Actions
-              </h2>
-            </div>
-
-            <div className="divide-y divide-slate-100 border-t border-slate-100">
-              {canCreateProject && (
-                <Link
-                  to={`/workspaces/${workspace.id}/projects`}
-                  className="group flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50"
-                >
-                  <Plus
-                    size={16}
-                    className="text-slate-400 group-hover:text-red-500"
-                  />
-
-                  <span className="flex-1 text-sm font-medium text-slate-700">
-                    Start a new research project
-                  </span>
-
-                  <ArrowRight
-                    size={15}
-                    className="text-slate-300 group-hover:text-red-500"
-                  />
-                </Link>
-              )}
-
-              {canInviteMember && (
-                <Link
-                  to={`/workspaces/${workspace.id}/members`}
-                  className="group flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50"
-                >
-                  <UserPlus
-                    size={16}
-                    className="text-slate-400 group-hover:text-red-500"
-                  />
-
-                  <span className="flex-1 text-sm font-medium text-slate-700">
-                    Invite workspace members
-                  </span>
-
-                  <ArrowRight
-                    size={15}
-                    className="text-slate-300 group-hover:text-red-500"
-                  />
-                </Link>
-              )}
-
-              <Link
-                to={`/workspaces/${workspace.id}/settings`}
-                className="group flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50"
-              >
-                <Settings
-                  size={16}
-                  className="text-slate-400 group-hover:text-red-500"
-                />
-
-                <span className="flex-1 text-sm font-medium text-slate-700">
-                  Manage workspace settings
-                </span>
-
-                <ArrowRight
-                  size={15}
-                  className="text-slate-300 group-hover:text-red-500"
-                />
-              </Link>
-            </div>
-          </section>
-        </div>
+        )}
       </div>
+
+      <CreateProjectModal
+        isOpen={isModalOpen}
+        workspaceId={workspace.id}
+        onClose={() => setIsModalOpen(false)}
+      />
     </div>
   );
 };
