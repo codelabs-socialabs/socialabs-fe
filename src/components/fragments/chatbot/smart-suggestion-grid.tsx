@@ -1,113 +1,121 @@
-import React, { useMemo, useState } from 'react';
+import {
+  BarChart3,
+  MessageSquareText,
+  Network,
+  Smile,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+
 import type { Topic } from '@/types/project';
 
-interface Props {
+interface SmartSuggestionGridProps {
   onSelectPrompt: (prompt: string) => void;
   topics?: Topic[] | null;
-  projectKeyword?: string;
 }
 
-const SmartSuggestionGrid: React.FC<Props> = ({
+interface Suggestion {
+  icon: LucideIcon;
+  title: string;
+  prompt: string;
+}
+
+const SUGGESTIONS: Suggestion[] = [
+  {
+    icon: Smile,
+    title: 'Sentiment summary',
+    prompt:
+      'Summarize the overall sentiment and what drives the negative tweets.',
+  },
+  {
+    icon: Users,
+    title: 'Key influencers',
+    prompt: 'Who are the most influential accounts and what are they saying?',
+  },
+  {
+    icon: BarChart3,
+    title: 'Main topics',
+    prompt: 'What are the main topics discussed in this dataset?',
+  },
+  {
+    icon: Network,
+    title: 'Communities',
+    prompt: 'Compare the largest communities and how they differ.',
+  },
+];
+
+const STOP_WORDS = new Set(
+  'with for that was its this you more the and are have from not but all yang dan di ke dari ini itu untuk dengan ada tidak juga aja sih'.split(
+    ' ',
+  ),
+);
+
+const getTopicKeywords = (words: string[]): string[] =>
+  words
+    .filter((word) => word.length > 2 && !STOP_WORDS.has(word.toLowerCase()))
+    .slice(0, 3);
+
+const SmartSuggestionGrid = ({
   onSelectPrompt,
   topics,
-  projectKeyword = '',
-}) => {
-  const [expandedTopic, setExpandedTopic] = useState<number | null>(0);
-
-  const suggestions = useMemo(() => {
-    if (topics && topics.length > 0) {
-      return topics.slice(0, 4).map((t) => ({
-        topic: `Topic ${t.topicId}: ${t.context}`,
-        keywords: t.words.slice(0, 5),
-        questions: [
-          `Apa keluhan atau narasi utama terkait ${t.context}?`,
-          `Tolong buat ringkasan eksekutif dari percakapan topik ${t.context}.`,
-        ],
-      }));
-    }
-
-    const keyword = projectKeyword || 'dataset';
-    return [
-      {
-        topic: `Topic 1: Percakapan ${keyword}`,
-        keywords: [keyword, 'diskusi', 'publik', 'opini'],
-        questions: [
-          `Apa insight utama dari data percakapan ${keyword}?`,
-          `Siapa aktor atau influencer paling dominan dalam isu ${keyword}?`,
-        ],
-      },
-    ];
-  }, [topics, projectKeyword]);
+}: SmartSuggestionGridProps) => {
+  const topicChips = (topics ?? [])
+    .slice(0, 4)
+    .map((topic) => ({
+      id: topic.topicId,
+      keywords: getTopicKeywords(topic.words),
+    }))
+    .filter((chip) => chip.keywords.length > 0);
 
   return (
-    <div className="w-full max-w-3xl mx-auto mt-4 mb-8">
-      <h3 className="text-sm font-semibold text-slate-800 mb-4 px-2">
-        Suggested Topics from Dataset
-      </h3>
+    <div className="mx-auto mb-8 mt-2 w-full max-w-3xl">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {SUGGESTIONS.map(({ icon: Icon, title, prompt }) => (
+          <button
+            key={title}
+            type="button"
+            onClick={() => onSelectPrompt(prompt)}
+            className="group flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left transition hover:border-red-200 hover:bg-red-50/40"
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 group-hover:bg-red-100 group-hover:text-red-600">
+              <Icon size={16} />
+            </span>
 
-      <div className="flex flex-col gap-2">
-        {suggestions.map((item, index) => {
-          const isExpanded = expandedTopic === index;
-
-          return (
-            <div
-              key={index}
-              className="flex flex-col bg-white rounded-xl border border-transparent hover:border-slate-200 transition-all"
-            >
-              {/* Accordion Header (Click to toggle) */}
-              <button
-                type="button"
-                onClick={() => setExpandedTopic(isExpanded ? null : index)}
-                className={`w-full flex items-center justify-between p-3.5 rounded-xl transition-colors text-left ${isExpanded ? 'bg-slate-50 border border-slate-200' : 'bg-transparent'}`}
-              >
-                <div className="flex flex-col gap-1 pr-4">
-                  <h4
-                    className={`text-[15px] font-semibold transition-colors ${isExpanded ? 'text-slate-900' : 'text-slate-700'}`}
-                  >
-                    {item.topic}
-                  </h4>
-                  <div className="flex flex-wrap gap-1.5 mt-0.5">
-                    {item.keywords.map((kw, idx) => (
-                      <span
-                        key={idx}
-                        className="text-[11px] font-medium text-slate-500 bg-slate-100/80 px-2 py-[2px] rounded-md"
-                      >
-                        #{kw}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div className="shrink-0 text-slate-400">
-                  {isExpanded ? (
-                    <span className="text-xl font-light leading-none">-</span>
-                  ) : (
-                    <span className="text-xl font-light leading-none">+</span>
-                  )}
-                </div>
-              </button>
-
-              {/* Sub-prompts (Show when expanded) */}
-              {isExpanded && (
-                <div className="flex flex-col gap-1.5 p-3.5 pt-0 animate-in fade-in duration-200">
-                  {item.questions.map((q, qIdx) => (
-                    <button
-                      key={qIdx}
-                      type="button"
-                      onClick={() => onSelectPrompt(q)}
-                      className="group flex items-center gap-2.5 w-full p-2.5 rounded-lg text-left text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100/60 transition-all border border-slate-100/60"
-                    >
-                      <span className="text-slate-400 group-hover:text-slate-600 transition-colors">
-                        →
-                      </span>
-                      <span>{q}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-semibold text-slate-900">
+                {title}
+              </span>
+              <span className="text-[13px] leading-snug text-slate-500">
+                {prompt}
+              </span>
+            </span>
+          </button>
+        ))}
       </div>
+
+      {topicChips.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <span className="flex items-center gap-1 text-xs font-medium text-slate-400">
+            <MessageSquareText size={13} />
+            Ask about a topic:
+          </span>
+
+          {topicChips.map(({ id, keywords }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() =>
+                onSelectPrompt(
+                  `What is the main narrative about ${keywords.join(', ')}?`,
+                )
+              }
+              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"
+            >
+              {keywords.join(' · ')}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

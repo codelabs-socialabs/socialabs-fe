@@ -15,9 +15,14 @@ export const WorkspaceRole = {
 } as const;
 export type WorkspaceRole = (typeof WorkspaceRole)[keyof typeof WorkspaceRole];
 
-export interface WorkspaceUsage {
+export interface UsageMetric {
   used: number;
   limit: number;
+}
+
+export interface WorkspaceUsage {
+  data: UsageMetric;
+  projects: UsageMetric;
 }
 
 export interface CreateWorkspaceInput {
@@ -42,5 +47,6 @@ export interface Workspace {
   isPersonal: boolean;
   role?: WorkspaceRole;
   membersCount?: number;
+  // Belum dikirim backend. Baca lewat getWorkspaceUsage(), jangan langsung.
   usage?: WorkspaceUsage;
 }

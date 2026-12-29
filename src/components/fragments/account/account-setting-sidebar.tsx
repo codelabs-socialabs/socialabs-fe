@@ -1,4 +1,5 @@
 import logo from '@/assets/socialabs-logo.png';
+import { useWorkspaceStore } from '@/stores/workspace-store';
 
 import {
   ArrowLeft,
@@ -46,9 +47,14 @@ const navigationItems: SettingsNavigationItem[] = [
 
 const AccountSettingsSidebar = () => {
   const navigate = useNavigate();
+  const activeWorkspaceId = useWorkspaceStore(
+    (state) => state.activeWorkspaceId,
+  );
 
   const handleBackToWorkspace = (): void => {
-    navigate('/workspace');
+    if (activeWorkspaceId) {
+      navigate(`/workspaces/${activeWorkspaceId}/overview`);
+    }
   };
 
   return (

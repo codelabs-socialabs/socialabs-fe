@@ -41,7 +41,7 @@ const getProjectPageTitle = (pathname: string): string => {
   }
 
   if (pathname.endsWith('/chat')) {
-    return 'Socia Chat';
+    return 'SociaChat';
   }
 
   if (pathname.endsWith('/dataset')) {

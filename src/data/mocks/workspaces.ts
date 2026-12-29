@@ -11,8 +11,8 @@ export const dummyWorkspaces: Workspace[] = [
     isPersonal: true,
     membersCount: 1,
     usage: {
-      used: 22500,
-      limit: 50000,
+      data: { used: 22500, limit: 50000 },
+      projects: { used: 1, limit: 2 },
     },
   },
   {
@@ -25,8 +25,8 @@ export const dummyWorkspaces: Workspace[] = [
     isPersonal: false,
     membersCount: 4,
     usage: {
-      used: 32750,
-      limit: 100000,
+      data: { used: 32750, limit: 100000 },
+      projects: { used: 3, limit: 5 },
     },
   },
   {
@@ -39,8 +39,8 @@ export const dummyWorkspaces: Workspace[] = [
     isPersonal: false,
     membersCount: 6,
     usage: {
-      used: 48500,
-      limit: 100000,
+      data: { used: 48500, limit: 100000 },
+      projects: { used: 4, limit: 5 },
     },
   },
 ];

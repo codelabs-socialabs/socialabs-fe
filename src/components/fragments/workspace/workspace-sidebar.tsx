@@ -1,8 +1,17 @@
 import logo from '@/assets/socialabs-logo.png';
-import { Folder, LayoutDashboard, Settings, Users } from 'lucide-react';
-import { NavLink, useParams } from 'react-router';
+import {
+  Folder,
+  LayoutDashboard,
+  PanelLeftClose,
+  Settings,
+  Users,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useParams } from 'react-router';
 
+import { useProjectStore } from '@/stores/project-store';
 import { useWorkspaceStore } from '@/stores/workspace-store';
+import type { Project, ProjectStatus } from '@/types/project';
 import { WorkspaceRole } from '@/types/workspace';
 
 import WorkspaceQuota from './workspace-qouta';
@@ -16,175 +25,191 @@ interface NavigationItem {
   label: string;
   path: string;
   icon: typeof Folder;
-  disabled?: boolean;
 }
+
+const EMPTY_PROJECTS: Project[] = [];
+const RECENT_PROJECTS_LIMIT = 3;
 
 const workspaceManagerRoles: WorkspaceRole[] = [
   WorkspaceRole.OWNER,
   WorkspaceRole.ADMIN,
 ];
 
+const statusDotClassNames: Record<ProjectStatus, string> = {
+  CREATED: 'bg-slate-400',
+  CRAWLING: 'bg-blue-500',
+  MODELING: 'bg-purple-500',
+  COMPLETED: 'bg-emerald-600',
+  FAILED: 'bg-red-500',
+};
+
 const WorkspaceSidebar = () => {
   const { workspaceId } = useParams<WorkspaceRouteParams>();
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
   const workspaces = useWorkspaceStore((state) => state.workspaces);
-
   const activeWorkspaceId = useWorkspaceStore(
     (state) => state.activeWorkspaceId,
   );
 
-  /*
-   * URL menjadi sumber utama.
-   * activeWorkspaceId hanya fallback.
-   */
+  // The URL is the main source; activeWorkspaceId is only a fallback.
   const currentWorkspaceId = workspaceId || activeWorkspaceId;
+  const workspace = workspaces.find((item) => item.id === currentWorkspaceId);
 
-  const currentWorkspace = workspaces.find(
-    (workspace) => workspace.id === currentWorkspaceId,
+  const projects = useProjectStore(
+    (state) =>
+      state.projectsByWorkspace[currentWorkspaceId ?? ''] ?? EMPTY_PROJECTS,
   );
+  const fetchProjects = useProjectStore((state) => state.fetchProjects);
 
-  /*
-   * WorkspaceLayout sudah memvalidasi workspace.
-   * Fallback role ini hanya mencegah sidebar hilang
-   * selama proses sinkronisasi state.
-   */
-  const currentWorkspaceRole = currentWorkspace?.role ?? WorkspaceRole.OWNER;
+  useEffect(() => {
+    if (currentWorkspaceId) {
+      void fetchProjects(currentWorkspaceId);
+    }
+  }, [currentWorkspaceId, fetchProjects]);
 
-  const canViewMembers = currentWorkspace?.isPersonal !== true;
-
-  const canManageWorkspace =
-    workspaceManagerRoles.includes(currentWorkspaceRole);
-
-  /*
-   * Kalau parameter route benar-benar tidak tersedia,
-   * barulah sidebar tidak dapat membuat navigation URL.
-   */
-  if (!currentWorkspaceId) {
+  if (!workspace) {
     return null;
   }
 
+  const basePath = `/workspaces/${workspace.id}`;
+  const canManageWorkspace = workspaceManagerRoles.includes(
+    workspace.role ?? WorkspaceRole.OWNER,
+  );
+
   const mainNavigation: NavigationItem[] = [
-    {
-      label: 'Overview',
-      path: `/workspaces/${currentWorkspaceId}/overview`,
-      icon: LayoutDashboard,
-    },
-    {
-      label: 'Research Projects',
-      path: `/workspaces/${currentWorkspaceId}/projects`,
-      icon: Folder,
-    },
-    ...(canViewMembers
-      ? [
-          {
-            label: 'Team Members',
-            path: `/workspaces/${currentWorkspaceId}/members`,
-            icon: Users,
-          },
-        ]
-      : []),
+    { label: 'Overview', path: `${basePath}/overview`, icon: LayoutDashboard },
+    { label: 'Research Projects', path: `${basePath}/projects`, icon: Folder },
+    ...(workspace.isPersonal
+      ? []
+      : [{ label: 'Team Members', path: `${basePath}/members`, icon: Users }]),
   ];
 
-  const settingNavigation: NavigationItem[] = canManageWorkspace
-    ? [
-        {
-          label: 'Workspace Settings',
-          path: `/workspaces/${currentWorkspaceId}/settings`,
-          icon: Settings,
-        },
-      ]
-    : [];
+  const recentProjects = [...projects]
+    .sort(
+      (first, second) =>
+        new Date(second.createdAt).getTime() -
+        new Date(first.createdAt).getTime(),
+    )
+    .slice(0, RECENT_PROJECTS_LIMIT);
 
-  const renderNavigationItem = (item: NavigationItem) => {
-    const Icon = item.icon;
-
-    if (item.disabled) {
-      return (
-        <div
-          key={item.label}
-          className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-400"
-          title="Coming soon"
-        >
-          <Icon size={16} />
-          {item.label}
-
-          <span className="ml-auto text-[9px] font-semibold uppercase tracking-wide text-slate-400">
-            Soon
-          </span>
-        </div>
-      );
-    }
-
-    return (
-      <NavLink
-        key={item.label}
-        to={item.path}
-        className={({ isActive }) =>
-          [
-            'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-            isActive
-              ? 'bg-red-50 text-red-700'
-              : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
-          ].join(' ')
-        }
-      >
-        {({ isActive }) => (
-          <>
-            <Icon
-              size={16}
-              className={isActive ? 'text-red-600' : 'text-slate-400'}
-            />
-
-            {item.label}
-          </>
-        )}
-      </NavLink>
-    );
-  };
+  const renderNavigationItem = ({
+    label,
+    path,
+    icon: Icon,
+  }: NavigationItem) => (
+    <NavLink
+      key={path}
+      to={path}
+      aria-label={label}
+      title={isCollapsed ? label : undefined}
+      className={({ isActive }) =>
+        [
+          'flex h-10 items-center gap-3 rounded-lg px-4 text-sm font-medium transition-colors',
+          isActive
+            ? 'bg-red-50 text-red-700'
+            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+        ].join(' ')
+      }
+    >
+      <Icon size={16} className="shrink-0" />
+      {!isCollapsed && <span className="whitespace-nowrap">{label}</span>}
+    </NavLink>
+  );
 
   return (
-    <aside className="relative z-20 flex h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white">
-      <div className="flex h-16 shrink-0 items-center border-b border-slate-100 px-5">
-        <div className="flex items-center gap-2.5">
-          <img src={logo} alt="SociaLabs" className="size-7 object-contain" />
+    <aside
+      className={`relative z-20 flex h-screen shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-300 ease-in-out ${
+        isCollapsed ? 'w-[72px]' : 'w-64 overflow-hidden'
+      }`}
+    >
+      <div className="flex h-16 shrink-0 items-center border-b border-slate-100 px-4">
+        <button
+          type="button"
+          onClick={() => setIsCollapsed(false)}
+          disabled={!isCollapsed}
+          aria-label={isCollapsed ? 'Expand sidebar' : 'SociaLabs'}
+          title={isCollapsed ? 'Expand sidebar' : undefined}
+          className="flex size-10 shrink-0 items-center justify-center rounded-lg enabled:cursor-pointer"
+        >
+          <img src={logo} alt="" className="size-7 object-contain" />
+        </button>
 
-          <span className="text-xl font-semibold tracking-tight text-slate-950">
-            SociaLabs
-          </span>
-        </div>
+        {!isCollapsed && (
+          <>
+            <span className="ml-1 text-xl font-semibold tracking-tight text-slate-950">
+              SociaLabs
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setIsCollapsed(true)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            >
+              <PanelLeftClose size={18} />
+            </button>
+          </>
+        )}
       </div>
 
-      <div className="shrink-0 border-b border-slate-100 p-4">
-        <WorkspaceSwitcher />
+      <div className="shrink-0 p-3">
+        <WorkspaceSwitcher isCollapsed={isCollapsed} />
       </div>
 
-      <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-        <div>
-          <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Main Menu
-          </p>
-
-          <div className="space-y-1">
-            {mainNavigation.map(renderNavigationItem)}
-          </div>
+      <nav
+        aria-label="Workspace"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3"
+      >
+        <div className="space-y-1">
+          {mainNavigation.map(renderNavigationItem)}
         </div>
 
-        {settingNavigation.length > 0 && (
-          <div className="mt-7">
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Settings
+        {!isCollapsed && recentProjects.length > 0 && (
+          <div className="mt-6">
+            <p className="mb-1 px-4 text-xs font-medium text-slate-500">
+              Recent projects
             </p>
 
-            <div className="space-y-1">
-              {settingNavigation.map(renderNavigationItem)}
-            </div>
+            {recentProjects.map((project) => (
+              <Link
+                key={project.id}
+                to={`${basePath}/projects/${project.id}/${
+                  project.status === 'COMPLETED' ? 'overview' : 'processing'
+                }`}
+                title={project.name}
+                className="flex h-9 items-center gap-3 rounded-lg px-4 text-[13px] text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+              >
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                  <span
+                    className={`size-1.5 rounded-full ${
+                      statusDotClassNames[project.status ?? 'CREATED']
+                    }`}
+                  />
+                </span>
+                <span className="truncate">{project.name}</span>
+              </Link>
+            ))}
           </div>
         )}
       </nav>
 
-      <div className="shrink-0">
-        <WorkspaceQuota />
-      </div>
+      {canManageWorkspace && (
+        <div className="shrink-0 px-3 pb-2">
+          {renderNavigationItem({
+            label: 'Workspace Settings',
+            path: `${basePath}/settings`,
+            icon: Settings,
+          })}
+        </div>
+      )}
+
+      <WorkspaceQuota
+        workspace={workspace}
+        projects={projects}
+        isCollapsed={isCollapsed}
+      />
     </aside>
   );
 };

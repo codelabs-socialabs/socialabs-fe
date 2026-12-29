@@ -140,7 +140,6 @@ const ProjectChatbotPage = () => {
                   <SmartSuggestionGrid
                     onSelectPrompt={handleSendMessage}
                     topics={topics}
-                    projectKeyword={project?.keyword}
                   />
                 </div>
               </div>
