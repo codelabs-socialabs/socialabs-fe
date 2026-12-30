@@ -308,3 +308,135 @@ export interface InfluencerResult {
   total: number;
   influencers: InfluencerBuzzer[];
 }
+
+export type MultimodalSimilarMode =
+  | 'multimodal'
+  | 'text'
+  | 'image'
+  | 'analysis';
+
+export interface MultimodalStatus {
+  project_id: string;
+  tweets_total: number;
+  tweets_with_multimodal: number;
+  tweets_with_embedding_analysis?: number;
+  occurrences_total?: number;
+  modalities: {
+    text_image: number;
+    image_only: number;
+    text_only: number;
+  };
+  occurrences_by_status?: Record<string, number>;
+  ocr?: Record<string, number>;
+  caption?: Record<string, number>;
+  ocr_enabled?: boolean;
+  ocr_model?: string | null;
+  caption_enabled?: boolean;
+  vlm_model?: string | null;
+  clusters_total?: number;
+  last_run?: {
+    cache_hits?: number;
+    ocr_new?: number;
+    analysis_embedded_new?: number;
+    duration_seconds?: number;
+  } | null;
+}
+
+export interface MultimodalMediaItem {
+  occurrence_id: string;
+  tweet_id: string;
+  sha256: string | null;
+  status: string;
+  type?: string | null;
+  full_text: string;
+  alt_text?: string | null;
+  username?: string | null;
+  tweet_url?: string | null;
+  width?: number | null;
+  height?: number | null;
+  ocr_status?: string | null;
+  ocr_text?: string | null;
+  caption_status?: string | null;
+  caption?: string | null;
+  cluster_id?: string | null;
+  filter_reasons: string[];
+  error?: string | null;
+}
+
+export interface MediaSearchItem extends MultimodalMediaItem {
+  snippet?: string;
+}
+
+export interface VisualCluster {
+  cluster_id: string;
+  canonical_sha256: string | null;
+  tweet_count: number;
+  user_count: number;
+  size: number;
+  clip_threshold: number;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+}
+
+export interface VisualClusterDetail extends VisualCluster {
+  method: string;
+  clip_model: string;
+  member_assets: Array<{
+    sha256: string;
+    caption?: string | null;
+    ocr_text?: string | null;
+  }>;
+  accounts: Array<{
+    username: string;
+    tweet_count: number;
+  }>;
+  tweets: Array<{
+    occurrence_id: string;
+    tweet_id: string;
+    full_text: string;
+    username?: string | null;
+    created_at: string | null;
+    tweet_url?: string | null;
+  }>;
+}
+
+export interface AssetDetail {
+  sha256: string;
+  width?: number | null;
+  height?: number | null;
+  mime?: string | null;
+  format?: string | null;
+  bytes?: number | null;
+  near_dup_of?: string | null;
+  cluster_id?: string | null;
+  ocr_status?: string | null;
+  ocr_model?: string | null;
+  ocr_confidence?: number | null;
+  ocr_text?: string | null;
+  caption_status?: string | null;
+  caption_model?: string | null;
+  caption?: string | null;
+  caption_tags?: Record<string, unknown> | null;
+}
+
+export interface MultimodalSimilarNeighbor {
+  tweet_db_id: string;
+  tweet_id?: string;
+  score: number;
+  full_text: string;
+  analysis_text?: string | null;
+  modalities?: string | null;
+  tweet_url?: string | null;
+  image_asset_shas: string[];
+}
+
+export interface MultimodalSimilarResult {
+  mode: MultimodalSimilarMode;
+  query: {
+    tweet_id?: string;
+    full_text: string;
+    modalities?: string | null;
+    analysis_text?: string | null;
+  };
+  neighbors: MultimodalSimilarNeighbor[];
+}
