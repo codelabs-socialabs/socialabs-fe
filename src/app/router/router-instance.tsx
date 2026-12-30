@@ -223,6 +223,21 @@ export const router = createBrowserRouter([
               };
             },
           },
+
+          /*
+           * Workspace plan checkout
+           */
+          {
+            path: 'checkout',
+            async lazy() {
+              const module =
+                await import('@/components/pages/workspace/workspace-checkout-page');
+
+              return {
+                Component: module.default,
+              };
+            },
+          },
         ],
       },
 
@@ -307,6 +322,18 @@ export const router = createBrowserRouter([
             async lazy() {
               const module =
                 await import('@/components/pages/project/project-emotion-page');
+
+              return {
+                Component: module.default,
+              };
+            },
+          },
+
+          {
+            path: 'media',
+            async lazy() {
+              const module =
+                await import('@/components/pages/project/project-media-page');
 
               return {
                 Component: module.default,
