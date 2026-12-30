@@ -1,8 +1,10 @@
 import {
   AlertTriangle,
   Check,
-  HelpCircle,
-  ShieldCheck,
+  ChevronDown,
+  ChevronUp,
+  Minus,
+  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import {
@@ -13,8 +15,19 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import {
+  Navigate,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 import { toast } from 'sonner';
+
+import {
+  type BillingCycle,
+  PLAN_COMPARISON_ROWS,
+  WORKSPACE_PLANS,
+} from '@/config/plans';
 
 import { getProjectsByWorkspaceId } from '@/data/mocks/projects';
 import { useWorkspaceStore } from '@/stores/workspace-store';
@@ -108,10 +121,15 @@ const WorkspaceSettingsContent = ({
   workspace,
 }: WorkspaceSettingsContentProps) => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const savedStatusTimerRef = useRef<number | null>(null);
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
+  const [showComparison, setShowComparison] = useState<boolean>(false);
+
+  const activeTab: SettingsTab =
+    searchParams.get('tab') === 'usage' ? 'usage' : 'general';
 
   const [isSaved, setIsSaved] = useState<boolean>(false);
 
@@ -131,6 +149,7 @@ const WorkspaceSettingsContent = ({
   const isDeleting = useWorkspaceStore((state) => state.isDeleting);
 
   const updateWorkspace = useWorkspaceStore((state) => state.updateWorkspace);
+  const replaceWorkspace = useWorkspaceStore((state) => state.replaceWorkspace);
 
   const deleteWorkspace = useWorkspaceStore((state) => state.deleteWorkspace);
 
@@ -513,134 +532,71 @@ const WorkspaceSettingsContent = ({
             )}
 
             {activeTab === 'usage' && (
-              <section className="max-w-3xl">
-                <header className="mb-9">
-                  <h2 className="text-xl font-semibold tracking-tight text-slate-950">
-                    Plan & Usage
-                  </h2>
+              <section className="max-w-5xl space-y-10">
+                <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                  <div>
+                    <h2 className="text-xl font-semibold tracking-tight text-slate-950">
+                      Plan & Usage
+                    </h2>
 
-                  <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
-                    Review the plan and resource usage for this workspace.
-                  </p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+                      Monitor workspace resource usage and upgrade your plan
+                      directly without leaving this workspace.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 self-start">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                      Current Plan: {workspace.plan}
+                    </span>
+
+                    {workspace.plan !== WorkspacePlan.FREE && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          replaceWorkspace({
+                            ...workspace,
+                            plan: WorkspacePlan.FREE,
+                            usage: {
+                              used: workspace.usage?.used ?? 0,
+                              limit:
+                                workspaceUsageFallback[WorkspacePlan.FREE]
+                                  .limit,
+                            },
+                          });
+                          toast.success('Plan di-reset ke Starter (FREE).');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                      >
+                        <RotateCcw size={12} />
+                        <span>Reset Plan</span>
+                      </button>
+                    )}
+                  </div>
                 </header>
 
-                {/* Billing Information */}
-                <div className="mb-10 flex gap-3 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3.5">
-                  <HelpCircle
-                    size={18}
-                    className="mt-0.5 shrink-0 text-blue-600"
-                  />
-
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-blue-950">
-                      Billing is managed through your account
-                    </h3>
-
-                    <p className="mt-1 text-sm leading-relaxed text-blue-800">
-                      This workspace currently uses the{' '}
-                      <strong>{workspace.plan} Plan</strong>. Payment methods,
-                      upgrades, and invoices are managed through account
-                      settings.
-                    </p>
-
-                    <Link
-                      to="/settings/account"
-                      className="mt-2 inline-flex text-sm font-semibold text-blue-800 underline underline-offset-2 transition hover:text-blue-950"
-                    >
-                      Open account settings
-                    </Link>
-                  </div>
-                </div>
-
-                {/* Active Plan */}
-                <section>
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                        Active Plan
-                      </span>
-
-                      <div className="mt-1.5 flex items-center gap-2.5">
-                        <h3 className="text-2xl font-semibold tracking-tight text-slate-950">
-                          {workspace.plan} Plan
-                        </h3>
-
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                          Active
-                        </span>
-                      </div>
-                    </div>
-
-                    <Link
-                      to="/pricing"
-                      className="text-sm font-medium text-red-600 transition hover:text-red-700"
-                    >
-                      Compare plans
-                    </Link>
-                  </div>
-
-                  <div className="mt-7 grid grid-cols-1 gap-x-10 gap-y-4 sm:grid-cols-2">
-                    <div className="flex items-center gap-2.5 text-sm text-slate-600">
-                      <ShieldCheck
-                        size={17}
-                        className="shrink-0 text-red-500"
-                      />
-                      Up to {projectsLimit} active projects
-                    </div>
-
-                    <div className="flex items-center gap-2.5 text-sm text-slate-600">
-                      <ShieldCheck
-                        size={17}
-                        className="shrink-0 text-red-500"
-                      />
-                      {formatCompactNumber(workspaceUsage.limit)} data quota
-                    </div>
-
-                    <div className="flex items-center gap-2.5 text-sm text-slate-600">
-                      <ShieldCheck
-                        size={17}
-                        className="shrink-0 text-red-500"
-                      />
-                      AI-generated research insights
-                    </div>
-
-                    <div className="flex items-center gap-2.5 text-sm text-slate-600">
-                      <ShieldCheck
-                        size={17}
-                        className="shrink-0 text-red-500"
-                      />
-                      Interactive analysis visualizations
-                    </div>
-                  </div>
-                </section>
-
-                {/* Current Usage */}
-                <section className="mt-12 border-t border-slate-200 pt-9">
-                  <div className="mb-7">
-                    <h3 className="text-base font-semibold text-slate-950">
+                {/* Current Usage (Miller's Law: 2 focused metrics at the top) */}
+                <section className="rounded-xl border border-slate-200 bg-white p-6">
+                  <div className="mb-5">
+                    <h3 className="text-sm font-semibold text-slate-950">
                       Current Workspace Usage
                     </h3>
-
-                    <p className="mt-1 text-sm leading-relaxed text-slate-500">
-                      Usage values are currently generated from dummy workspace
-                      and project data.
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Resource limits automatically scale when you upgrade.
                     </p>
                   </div>
 
-                  <div className="space-y-8">
-                    {/* Project Usage */}
+                  <div className="grid gap-6 sm:grid-cols-2">
                     <div>
-                      <div className="mb-3 flex items-end justify-between gap-6">
+                      <div className="mb-2 flex items-end justify-between gap-4">
                         <div>
                           <h4 className="text-sm font-medium text-slate-800">
                             Active Projects
                           </h4>
-
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            Research projects available in this workspace
+                          <p className="text-xs text-slate-500">
+                            Projects in this workspace
                           </p>
                         </div>
-
                         <span className="shrink-0 text-sm font-semibold text-slate-800">
                           {projectsUsed}{' '}
                           <span className="font-normal text-slate-400">
@@ -648,31 +604,24 @@ const WorkspaceSettingsContent = ({
                           </span>
                         </span>
                       </div>
-
                       <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                         <div
                           className="h-full rounded-full bg-slate-800 transition-all"
-                          style={{
-                            width: `${projectPercentage}%`,
-                          }}
+                          style={{ width: `${projectPercentage}%` }}
                         />
                       </div>
                     </div>
 
-                    {/* Data Usage */}
                     <div>
-                      <div className="mb-3 flex items-end justify-between gap-6">
+                      <div className="mb-2 flex items-end justify-between gap-4">
                         <div>
                           <h4 className="text-sm font-medium text-slate-800">
                             Data Extracted
                           </h4>
-
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            Total public conversations processed in this
-                            workspace
+                          <p className="text-xs text-slate-500">
+                            Posts processed this cycle
                           </p>
                         </div>
-
                         <span className="shrink-0 text-sm font-semibold text-slate-800">
                           {formatCompactNumber(workspaceUsage.used)}{' '}
                           <span className="font-normal text-slate-400">
@@ -680,16 +629,239 @@ const WorkspaceSettingsContent = ({
                           </span>
                         </span>
                       </div>
-
                       <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                         <div
                           className="h-full rounded-full bg-red-500 transition-all"
-                          style={{
-                            width: `${dataPercentage}%`,
-                          }}
+                          style={{ width: `${dataPercentage}%` }}
                         />
                       </div>
                     </div>
+                  </div>
+                </section>
+
+                {/* In-place Plan Cards (Jakob's Law + Hick's Law + Von Restorff + Fitts's Law) */}
+                <section className="space-y-5">
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                      <h3 className="text-base font-semibold text-slate-950">
+                        Available Plans
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Choose a plan to configure payment on the checkout page.
+                      </p>
+                    </div>
+
+                    <div className="inline-flex self-start rounded-xl border border-slate-200 bg-slate-50 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setBillingCycle('monthly')}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          billingCycle === 'monthly'
+                            ? 'bg-white text-slate-950 shadow-sm'
+                            : 'text-slate-500 hover:text-slate-900'
+                        }`}
+                      >
+                        Monthly
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBillingCycle('annual')}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                          billingCycle === 'annual'
+                            ? 'bg-white text-slate-950 shadow-sm'
+                            : 'text-slate-500 hover:text-slate-900'
+                        }`}
+                      >
+                        Annual{' '}
+                        <span className="ml-1 text-emerald-600">-20%</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-5 md:grid-cols-3">
+                    {WORKSPACE_PLANS.map((plan) => {
+                      const isCurrent = workspace.plan === plan.id;
+                      const price =
+                        billingCycle === 'annual'
+                          ? plan.annualUsd
+                          : plan.monthlyUsd;
+                      const isHighlight =
+                        Boolean(plan.highlighted) && !isCurrent;
+
+                      return (
+                        <div
+                          key={plan.id}
+                          className={`relative flex flex-col justify-between rounded-2xl border bg-white p-5 transition ${
+                            isHighlight
+                              ? 'border-2 border-red-600 shadow-sm'
+                              : isCurrent
+                                ? 'border-slate-300 bg-slate-50/40'
+                                : 'border-slate-200'
+                          }`}
+                        >
+                          {plan.badge && (
+                            <span className="absolute -top-2.5 right-4 rounded-full bg-red-600 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                              {plan.badge}
+                            </span>
+                          )}
+
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <h4 className="text-base font-semibold text-slate-950">
+                                {plan.name}
+                              </h4>
+                              {isCurrent && (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-700">
+                                  Current
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="mt-1 text-xs text-slate-500">
+                              {plan.tagline}
+                            </p>
+
+                            <div className="mt-4 flex items-baseline gap-1">
+                              <span className="text-3xl font-bold tracking-tight text-slate-950">
+                                ${price}
+                              </span>
+                              <span className="text-xs text-slate-500">
+                                USD / mo
+                              </span>
+                            </div>
+
+                            <ul className="mt-4 space-y-2 text-xs text-slate-600">
+                              {plan.features.map((feature) => (
+                                <li
+                                  key={feature}
+                                  className="flex items-start gap-2"
+                                >
+                                  <Check
+                                    size={14}
+                                    className={`mt-0.5 shrink-0 ${
+                                      isHighlight
+                                        ? 'text-red-600'
+                                        : 'text-emerald-600'
+                                    }`}
+                                  />
+                                  <span>{feature}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+
+                          <div className="mt-6">
+                            {isCurrent ? (
+                              <button
+                                type="button"
+                                disabled
+                                className="w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 py-2.5 text-xs font-semibold text-slate-500"
+                              >
+                                Current Plan
+                              </button>
+                            ) : plan.id === WorkspacePlan.FREE ? (
+                              <button
+                                type="button"
+                                disabled
+                                className="w-full cursor-not-allowed rounded-xl border border-slate-200 bg-white py-2.5 text-xs font-semibold text-slate-400"
+                              >
+                                Included Base Tier
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(
+                                    `/workspaces/${workspace.id}/checkout?plan=${plan.id}&cycle=${billingCycle}`,
+                                  )
+                                }
+                                className={`w-full rounded-xl py-2.5 text-xs font-semibold transition ${
+                                  isHighlight
+                                    ? 'bg-red-600 text-white hover:bg-red-700'
+                                    : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                                }`}
+                              >
+                                Upgrade to {plan.name} →
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Progressive Disclosure: In-place Feature Comparison */}
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowComparison((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 transition hover:text-slate-950"
+                    >
+                      {showComparison ? (
+                        <ChevronUp size={15} />
+                      ) : (
+                        <ChevronDown size={15} />
+                      )}
+                      <span>
+                        {showComparison
+                          ? 'Hide feature comparison'
+                          : 'Compare all plan features'}
+                      </span>
+                    </button>
+
+                    {showComparison && (
+                      <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                            <tr>
+                              <th className="px-4 py-3 font-semibold">
+                                Feature
+                              </th>
+                              <th className="px-4 py-3 font-semibold">
+                                Starter
+                              </th>
+                              <th className="px-4 py-3 font-semibold text-red-600">
+                                Pro
+                              </th>
+                              <th className="px-4 py-3 font-semibold">
+                                Enterprise
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {PLAN_COMPARISON_ROWS.map((row) => (
+                              <tr key={row.feature}>
+                                <td className="px-4 py-2.5 font-medium text-slate-700">
+                                  {row.feature}
+                                </td>
+                                {[row.free, row.pro, row.enterprise].map(
+                                  (val, i) => (
+                                    <td
+                                      key={i}
+                                      className="px-4 py-2.5 text-slate-600"
+                                    >
+                                      {typeof val === 'string' ? (
+                                        val
+                                      ) : val ? (
+                                        <Check
+                                          size={14}
+                                          className="text-emerald-600"
+                                        />
+                                      ) : (
+                                        <Minus
+                                          size={14}
+                                          className="text-slate-300"
+                                        />
+                                      )}
+                                    </td>
+                                  ),
+                                )}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 </section>
               </section>

@@ -3,8 +3,14 @@ import { tokenStorage } from '@/lib/auth/token-storage';
 import { env } from '@/config/env';
 import type { ChatMessageItem, ConversationSession } from '@/types/chatbot';
 import type {
+  AssetDetail,
   CreateProjectInput,
   EmotionResult,
+  MediaSearchItem,
+  MultimodalMediaItem,
+  MultimodalSimilarMode,
+  MultimodalSimilarResult,
+  MultimodalStatus,
   Project,
   ProjectAnalytics,
   SentimentResult,
@@ -12,6 +18,8 @@ import type {
   TopicDocument,
   TweetListResult,
   UpdateProjectInput,
+  VisualCluster,
+  VisualClusterDetail,
   WordFrequency,
   SNACommunityResult,
   InfluencerBuzzer,
@@ -402,5 +410,177 @@ export const projectApi = {
   getChatStreamUrl: (workspaceId: string, projectId: string): string => {
     const token = tokenStorage.getAccessToken();
     return `${env.apiBaseUrl}/workspaces/${workspaceId}/projects/${projectId}/chatbot/chat/stream?token=${token}`;
+  },
+
+  processMultimodal: async (
+    workspaceId: string,
+    projectId: string,
+    body?: { limit?: number; force?: boolean },
+  ): Promise<{ message: string; status: boolean; data: { jobId: string } }> => {
+    return apiClient<{
+      message: string;
+      status: boolean;
+      data: { jobId: string };
+    }>(`/workspaces/${workspaceId}/projects/${projectId}/media/process`, {
+      method: 'POST',
+      body: JSON.stringify(body ?? {}),
+      requireAuth: true,
+    });
+  },
+
+  processMultimodalCaptions: async (
+    workspaceId: string,
+    projectId: string,
+    body?: { limit?: number; force?: boolean },
+  ): Promise<{ message: string; status: boolean; data: { jobId: string } }> => {
+    return apiClient<{
+      message: string;
+      status: boolean;
+      data: { jobId: string };
+    }>(
+      `/workspaces/${workspaceId}/projects/${projectId}/media/captions/process`,
+      {
+        method: 'POST',
+        body: JSON.stringify(body ?? {}),
+        requireAuth: true,
+      },
+    );
+  },
+
+  getMultimodalStatus: async (
+    workspaceId: string,
+    projectId: string,
+  ): Promise<{ message: string; status: boolean; data: MultimodalStatus }> => {
+    return apiClient<{
+      message: string;
+      status: boolean;
+      data: MultimodalStatus;
+    }>(`/workspaces/${workspaceId}/projects/${projectId}/media/status`, {
+      method: 'GET',
+      requireAuth: true,
+    });
+  },
+
+  getMultimodalMedia: async (
+    workspaceId: string,
+    projectId: string,
+    limit = 120,
+    status?: string,
+  ): Promise<{
+    message: string;
+    status: boolean;
+    data: MultimodalMediaItem[];
+  }> => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (status) params.set('status', status);
+    return apiClient<{
+      message: string;
+      status: boolean;
+      data: MultimodalMediaItem[];
+    }>(
+      `/workspaces/${workspaceId}/projects/${projectId}/media?${params.toString()}`,
+      { method: 'GET', requireAuth: true },
+    );
+  },
+
+  searchMultimodal: async (
+    workspaceId: string,
+    projectId: string,
+    q: string,
+    field: 'all' | 'ocr' | 'caption' | 'visual' = 'all',
+    limit = 120,
+  ): Promise<{ message: string; status: boolean; data: MediaSearchItem[] }> => {
+    const params = new URLSearchParams({ q, field, limit: String(limit) });
+    return apiClient<{
+      message: string;
+      status: boolean;
+      data: MediaSearchItem[];
+    }>(
+      `/workspaces/${workspaceId}/projects/${projectId}/media/search?${params.toString()}`,
+      { method: 'GET', requireAuth: true },
+    );
+  },
+
+  getMultimodalClusters: async (
+    workspaceId: string,
+    projectId: string,
+    limit = 50,
+  ): Promise<{ message: string; status: boolean; data: VisualCluster[] }> => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    return apiClient<{
+      message: string;
+      status: boolean;
+      data: VisualCluster[];
+    }>(
+      `/workspaces/${workspaceId}/projects/${projectId}/media/clusters?${params.toString()}`,
+      { method: 'GET', requireAuth: true },
+    );
+  },
+
+  getMultimodalClusterDetail: async (
+    workspaceId: string,
+    projectId: string,
+    clusterId: string,
+  ): Promise<{
+    message: string;
+    status: boolean;
+    data: VisualClusterDetail;
+  }> => {
+    return apiClient<{
+      message: string;
+      status: boolean;
+      data: VisualClusterDetail;
+    }>(
+      `/workspaces/${workspaceId}/projects/${projectId}/media/clusters/${encodeURIComponent(clusterId)}`,
+      { method: 'GET', requireAuth: true },
+    );
+  },
+
+  getMultimodalAsset: async (
+    workspaceId: string,
+    projectId: string,
+    sha256: string,
+  ): Promise<{ message: string; status: boolean; data: AssetDetail }> => {
+    return apiClient<{ message: string; status: boolean; data: AssetDetail }>(
+      `/workspaces/${workspaceId}/projects/${projectId}/media/asset/${sha256}`,
+      { method: 'GET', requireAuth: true },
+    );
+  },
+
+  getMultimodalSimilar: async (
+    workspaceId: string,
+    projectId: string,
+    tweetId: string,
+    topK = 5,
+    mode: MultimodalSimilarMode = 'multimodal',
+  ): Promise<{
+    message: string;
+    status: boolean;
+    data: MultimodalSimilarResult;
+  }> => {
+    const params = new URLSearchParams({
+      tweetId,
+      topK: String(topK),
+      mode,
+    });
+    return apiClient<{
+      message: string;
+      status: boolean;
+      data: MultimodalSimilarResult;
+    }>(
+      `/workspaces/${workspaceId}/projects/${projectId}/media/similar?${params.toString()}`,
+      { method: 'GET', requireAuth: true },
+    );
+  },
+
+  getMultimodalFileUrl: (
+    workspaceId: string,
+    projectId: string,
+    sha256: string,
+  ): string => {
+    const token = tokenStorage.getAccessToken() ?? '';
+    return `${env.apiBaseUrl}/workspaces/${workspaceId}/projects/${projectId}/media/${sha256}/file?token=${encodeURIComponent(
+      token,
+    )}`;
   },
 };
